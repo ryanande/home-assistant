@@ -6,6 +6,19 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 
+# Some hosts already bring can0 up another way (for example a udev rule plus a
+# systemd unit from a separate host-provisioning repo). Two configs fighting over
+# one interface leaves it down, so defer to an existing one unless forced.
+if [[ ${CAN_SETUP_FORCE:-0} != 1 ]]; then
+  other=$(grep -lsE 'KERNEL=="can0"|type can bitrate' \
+            /etc/udev/rules.d/*.rules /etc/systemd/system/*.service || true)
+  if [[ -n $other ]]; then
+    echo "can0 is already configured by: $(echo "$other" | tr '\n' ' ')"
+    echo "Leaving it alone. Set CAN_SETUP_FORCE=1 to install this repo's networkd config anyway."
+    exit 0
+  fi
+fi
+
 apt-get update -qq
 apt-get install -y -qq can-utils iproute2
 

@@ -54,6 +54,8 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 
 **Troubleshooting**
 - `can0` missing: plug in the adapter, then `sudo networkctl reconfigure can0` and `candump can0`.
+  If another host setup already configures `can0` (a udev rule or systemd unit),
+  `host/setup-can0.sh` leaves it alone and says so; `CAN_SETUP_FORCE=1` overrides.
 - Ethernet link drops on the I226-V ports are a known issue with Energy Efficient
   Ethernet; `sudo ethtool --set-eee <iface> eee off` fixes it if you see it.
 
