@@ -7,8 +7,8 @@ Name=can0
 [CAN]
 # RV-C
 BitRate=250000
-# Auto-recover from bus-off after 100 ms instead of staying down.
-RestartSec=100ms
+# No RestartSec: the gs_usb driver (SH-C31G / candleLight) does not support
+# restart from bus-off, and networkd then fails the whole link configuration.
 
 [Link]
 # Don't make systemd-networkd-wait-online hang if the adapter is unplugged.
