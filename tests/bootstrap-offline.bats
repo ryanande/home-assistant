@@ -193,3 +193,16 @@ strict() {
   [ "$status" -ne 0 ]
   run ! grep -q 'root-app.yaml' "$STUB_LOG"
 }
+
+@test "sourced as notlost-libre's rebuild.sh firewall stage does, only the firewall step runs" {
+  # a fresh shell, like rebuild.sh: bash -c 'source bootstrap.sh && firewall' with OFFLINE_BUNDLE set
+  run env PATH="$BATS_TEST_DIRNAME/stubs:$PATH" OFFLINE_BUNDLE="$B" STUB_LOG="$STUB_LOG" \
+    bash -c 'source "$1" && firewall' _ "$REPO/bootstrap.sh"
+  echo "$output"; [ "$status" -eq 0 ]
+  grep -qx 'ufw allow 8123/tcp comment Home Assistant' "$STUB_LOG"
+  grep -qx 'ufw allow 8443/tcp comment Argo CD' "$STUB_LOG"
+  grep -qx 'ufw allow from 10.42.0.0/16 comment K3s pods' "$STUB_LOG"
+  # main did not run: no preflight, packages, K3s or kubectl
+  [[ "$output" != *Preflight* ]]
+  run ! grep -qE '^(apt-get|curl|k3s|kubectl|helm|systemctl|timedatectl) ' "$STUB_LOG"
+}

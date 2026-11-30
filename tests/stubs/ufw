@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Test stub: records calls; "status" reports active unless STUB_UFW_INACTIVE=1.
+printf '%s\n' "ufw $*" >> "${STUB_LOG:?}"
+if [[ $1 == status ]]; then
+  if [[ ${STUB_UFW_INACTIVE:-0} == 1 ]]; then echo "Status: inactive"; else echo "Status: active"; fi
+fi
+exit 0
