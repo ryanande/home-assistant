@@ -111,16 +111,18 @@ strict() {
   [ ! -e "$ROOT/var/lib/rancher/k3s/agent/images/cluster.tar" ]
 }
 
-@test "offline Argo CD manifest uses chartContent, no repo URL" {
+@test "offline Argo CD manifest serves the bundled chart from K3s static charts" {
   OFFLINE_BUNDLE="$B" run strict install_argocd_manifest_only
   [ "$status" -eq 0 ]
-  grep -q 'chartContent:' "$M/argocd.yaml"
+  grep -qx '  chart: https://%{KUBERNETES_API}%/static/charts/argo-cd-10.9.6.tgz' "$M/argocd.yaml"
   run ! grep -q 'argoproj.github.io' "$M/argocd.yaml"
-  run ! grep -Eq '^  (repo|chart|version):' "$M/argocd.yaml"
-  # The chart travels intact, and the rest of the HelmChart is kept.
-  [ "$(sed -n 's/^  chartContent: //p' "$M/argocd.yaml" | base64 -d)" = fake-argo-cd-chart ]
-  grep -q 'targetNamespace: argocd' "$M/argocd.yaml"
-  grep -q 'servicePortHttps: 8443' "$M/argocd.yaml"
+  run ! grep -q 'chartContent:' "$M/argocd.yaml"
+  run ! grep -Eq '^  (repo|version):' "$M/argocd.yaml"
+  cmp "$B/charts/argo-cd-10.9.6.tgz" "$ROOT/var/lib/rancher/k3s/server/static/charts/argo-cd-10.9.6.tgz"
+  [ "$(stat -c %a "$ROOT/var/lib/rancher/k3s/server/static/charts/argo-cd-10.9.6.tgz")" = 644 ]
+  # Everything else in the HelmChart is the repo file, line for line.
+  diff <(grep -Ev '^  (repo|chart|version):' "$REPO/gitops/argocd/argocd-install.yaml") \
+       <(grep -Ev '^  chart:' "$M/argocd.yaml")
 }
 
 @test "online Argo CD manifest is the repo file, unchanged" {
@@ -150,6 +152,16 @@ strict() {
   OFFLINE_BUNDLE="$B" run strict deploy_apps
   [ "$status" -eq 0 ]
   run ! grep -q 'delete pod' "$STUB_LOG"
+}
+
+@test "offline deploy seeds Node-RED's modules over a partial node_modules" {
+  # A failed offline npm install can leave node_modules without the module
+  # the npm-install init container's fallback looks for.
+  mkdir -p "$ROOT$STUB_PV_PATH/node_modules/some-partial-module"
+  OFFLINE_BUNDLE="$B" run strict deploy_apps
+  [ "$status" -eq 0 ]
+  [ -d "$ROOT$STUB_PV_PATH/node_modules/node-red-contrib-home-assistant-websocket" ]
+  grep -q '^kubectl -n rv-lab delete pod -l .*component=node-red' "$STUB_LOG"
 }
 
 @test "online deploy is unchanged (applies root app)" {

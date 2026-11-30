@@ -241,25 +241,29 @@ install_k3s_airgap() {
 }
 
 # Writes the K3s HelmChart that installs Argo CD. Offline, the chart comes from
-# the bundle (chartContent) instead of the argo-helm repo on the internet.
+# the bundle via K3s's air-gap pattern: the .tgz goes in server/static/charts/
+# and the HelmChart points at it on the K3s API (no repo:, no version:).
+# (Not chartContent: K3s's deploy controller keeps the applied object in an
+# annotation, and a ~200 KB chart would exceed the 256 KiB annotation limit.)
 install_argocd_manifest_only() {
   local src=$REPO_DIR/gitops/argocd/argocd-install.yaml
   if [[ -z $OFFLINE_BUNDLE ]]; then
     install -m 0644 "$src" "$MANIFESTS/argocd.yaml"
     return 0
   fi
-  local tgz tmp line
+  local tgz name tmp line
   tgz=$(argocd_chart)
+  name=$(basename "$tgz")
+  install -D -m 0644 "$tgz" "$ROOT/var/lib/rancher/k3s/server/static/charts/$name"
   tmp=$(mktemp)
-  # Line by line, so the base64 chart never has to fit in one argument.
   while IFS= read -r line || [[ -n $line ]]; do
     case $line in
-      '  repo:'*) printf '  chartContent: '; base64 -w0 "$tgz"; printf '\n' ;;
-      '  chart:'* | '  version:'*) ;;
+      '  repo:'* | '  version:'*) ;;
+      '  chart:'*) printf '  chart: https://%%{KUBERNETES_API}%%/static/charts/%s\n' "$name" ;;
       *) printf '%s\n' "$line" ;;
     esac
   done < "$src" > "$tmp"
-  grep -q '^  chartContent: ' "$tmp" || die "no 'repo:' line to replace in $src"
+  grep -q '^  chart: https://%{KUBERNETES_API}%/' "$tmp" || die "no 'chart:' line to replace in $src"
   install -m 0644 "$tmp" "$MANIFESTS/argocd.yaml"
   rm -f "$tmp"
 }
@@ -323,7 +327,9 @@ seed_node_red_modules() {
   dir=$(kubectl get pv "$pv" -o jsonpath='{.spec.hostPath.path}{.spec.local.path}')
   [[ -n $dir ]] || die "could not find the host directory of volume $pv (Node-RED's $pvc)"
   dir=$ROOT$dir
-  if [[ -d $dir/node_modules ]]; then
+  # The same module the npm-install init container's offline fallback checks for;
+  # a failed npm install can leave a partial node_modules without it.
+  if [[ -d $dir/node_modules/node-red-contrib-home-assistant-websocket ]]; then
     info "Node-RED's npm modules already present in $dir"
     return 0
   fi

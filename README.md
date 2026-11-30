@@ -65,7 +65,8 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 runs this script with no internet as `OFFLINE_BUNDLE=<bundle dir> ./bootstrap.sh`. In that mode it
 skips the internet check and `apt-get update` (apt already points at the bundle), installs K3s
 through its air-gap path (binary and images from the bundle, pinned to the bundle's K3s version),
-installs Argo CD from the bundled chart (`chartContent` instead of the argo-helm repo), and installs
+installs Argo CD from the bundled chart (copied to K3s's `server/static/charts/` and served by
+the K3s API instead of the argo-helm repo), and installs
 `charts/rv-home-assistant` directly with Helm using the values from
 `gitops/argocd/apps/rv-home-assistant.yaml`. It also seeds Node-RED's npm modules into its volume,
 since the `npm-install` init container cannot fetch them offline.
@@ -78,6 +79,8 @@ sudo ./bootstrap.sh --adopt
 
 This applies the root app, waits until Argo CD reports `rv-home-assistant` Synced, then deletes the
 Helm release records (`owner=helm` secrets) so Helm no longer claims the resources.
+After `--adopt`, `argocd.yaml` in K3s's manifests keeps its offline (static chart) form until the
+next Argo CD version bump copies the repo file again.
 
 Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
 
