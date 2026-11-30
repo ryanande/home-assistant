@@ -59,6 +59,28 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 - Ethernet link drops on the I226-V ports are a known issue with Energy Efficient
   Ethernet; `sudo ethtool --set-eee <iface> eee off` fixes it if you see it.
 
+## Offline rebuild
+
+`notlost-libre`'s `node-backup` writes an offline rebuild bundle to a USB drive; its `rebuild.sh`
+runs this script with no internet as `OFFLINE_BUNDLE=<bundle dir> ./bootstrap.sh`. In that mode it
+skips the internet check and `apt-get update` (apt already points at the bundle), installs K3s
+through its air-gap path (binary and images from the bundle, pinned to the bundle's K3s version),
+installs Argo CD from the bundled chart (`chartContent` instead of the argo-helm repo), and installs
+`charts/rv-home-assistant` directly with Helm using the values from
+`gitops/argocd/apps/rv-home-assistant.yaml`. It also seeds Node-RED's npm modules into its volume,
+since the `npm-install` init container cannot fetch them offline.
+
+Once the node is back online, hand the apps to Argo CD once:
+
+```bash
+sudo ./bootstrap.sh --adopt
+```
+
+This applies the root app, waits until Argo CD reports `rv-home-assistant` Synced, then deletes the
+Helm release records (`owner=helm` secrets) so Helm no longer claims the resources.
+
+Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
+
 ## LibreCoach without the Supervisor
 
 LibreCoach ships as a Home Assistant OS add-on whose installer drives the HA Supervisor.

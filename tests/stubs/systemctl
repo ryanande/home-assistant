@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Test stub: K3s counts as running only when STUB_K3S_ACTIVE=1.
+printf '%s\n' "systemctl $*" >> "${STUB_LOG:?}"
+if [[ $1 == is-active ]]; then [[ ${STUB_K3S_ACTIVE:-0} == 1 ]]; fi
