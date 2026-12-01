@@ -8,4 +8,5 @@
 - **Deploys to / runs on:** K3s on a GMKtec NucBox K8 Plus (Ubuntu 24.04/26.04), synced by Argo CD from `main` (self-heal: manual `kubectl` edits are reverted).
 - **Entry points:** `README.md`; `bootstrap.sh`; `gitops/argocd/apps/rv-home-assistant.yaml` (values, `librecoach.version`); `charts/rv-home-assistant/`; `.github/workflows/test-stack.yaml`.
 - **Hard rules:** change the deployment by pushing to `main`, not by `kubectl`; never set `RestartSec`/`restart-ms` on `can0` (the `gs_usb` driver rejects it and the link stays down); secrets (HA token) live in cluster Secrets via `scripts/set-ha-token.sh`, never in git; LibreCoach runs unmodified, the chart supplies its Supervisor expectations; bump `librecoach.version` only after CI passes.
+- **Offline mode:** `OFFLINE_BUNDLE=<dir> ./bootstrap.sh` installs with no internet (run by `notlost-libre`'s `rebuild.sh`); `--adopt` hands the rebuilt cluster back to Argo CD. Adding an image, chart or download step: also check `notlost-libre`'s `node-backup`, which must bundle it.
 - **Docs:** `README.md` (install, LibreCoach without Supervisor, day-to-day).

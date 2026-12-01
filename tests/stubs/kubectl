@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Test stub: records the call and answers the few queries bootstrap.sh reads.
+#   STUB_SYNC=<status>  rv-home-assistant's sync status (default Synced)
+#   STUB_PV_PATH=<dir>  the Node-RED PV's hostPath
+printf '%s\n' "kubectl $*" >> "${STUB_LOG:?}"
+args=" $* "
+case $args in
+  *" create --dry-run=client -o json -f "*)
+    # Stand-in for YAML->JSON: lift librecoach.version out of the real file.
+    f=${args##* -f }; f=${f%% *}
+    v=$(awk '/^ *librecoach:/{l=1} l && /^ *version:/{gsub(/[" ]/,"",$2); print $2; exit}' "$f")
+    printf '{"spec":{"source":{"helm":{"valuesObject":{"librecoach":{"version":"%s"}}}}}}\n' "$v" ;;
+  *" get application rv-home-assistant "*"sync.status"*) printf '%s' "${STUB_SYNC:-Synced}" ;;
+  *" get pvc "*"status.phase"*) printf 'Bound' ;;
+  *" get pvc "*"volumeName"*) printf 'pvc-1234' ;;
+  *" get pv pvc-1234 "*) printf '%s' "${STUB_PV_PATH:-}" ;;
+  *) : ;;
+esac

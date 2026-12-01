@@ -27,6 +27,13 @@
 #   GITOPS_REVISION  git branch/tag Argo CD deploys    (default main). Anything
 #                  else skips the root app and applies gitops/argocd/apps/*.yaml
 #                  pinned to that revision - used by CI to test a branch.
+#   OFFLINE_BUNDLE   path to an offline rebuild bundle (notlost-libre's
+#                  node-backup). Rebuilds with no internet: K3s via its air-gap
+#                  path, Argo CD from the bundled chart, and the apps installed
+#                  directly with Helm (same values as the Argo CD Application).
+#
+# Back online after an offline rebuild, hand the apps to Argo CD (once):
+#   sudo ./bootstrap.sh --adopt
 # -----------------------------------------------------------------------------
 set -Eeuo pipefail
 
@@ -38,8 +45,11 @@ K3S_VERSION="${K3S_VERSION:-}"
 EXTEND_ROOT="${EXTEND_ROOT:-yes}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 GITOPS_REVISION="${GITOPS_REVISION:-main}"
+OFFLINE_BUNDLE="${OFFLINE_BUNDLE:-}"
+# Filesystem prefix for the tests (tests/bootstrap-offline.bats); empty on a real node.
+ROOT="${ROOT:-}"
 
-MANIFESTS=/var/lib/rancher/k3s/server/manifests
+MANIFESTS=$ROOT/var/lib/rancher/k3s/server/manifests
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 export PATH="/usr/local/bin:$PATH"
 
@@ -64,6 +74,19 @@ app_synced() {
   [[ $(kubectl -n argocd get application "$1" -o jsonpath='{.status.sync.status}') == Synced ]]
 }
 
+# bundle_value <KEY>: a KEY=value setting from the offline bundle's MANIFEST.
+bundle_value() {
+  awk -v k="$1" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$OFFLINE_BUNDLE/MANIFEST"
+}
+
+# argocd_chart: path of the bundle's one Argo CD chart (charts/argo-cd-<version>.tgz).
+argocd_chart() {
+  local charts=("$OFFLINE_BUNDLE"/charts/argo-cd-*.tgz)
+  [[ ${#charts[@]} -eq 1 && -f ${charts[0]} ]] \
+    || die "expected exactly one charts/argo-cd-*.tgz in the offline bundle"
+  printf '%s\n' "${charts[0]}"
+}
+
 preflight() {
   log "Preflight checks"
   [[ $EUID -eq 0 ]] || die "run with sudo: sudo ./bootstrap.sh"
@@ -77,21 +100,39 @@ preflight() {
   for f in host/setup-can0.sh gitops/argocd/argocd-install.yaml gitops/argocd/root-app.yaml; do
     [[ -f $REPO_DIR/$f ]] || die "missing $f - run this from a clone of the repo"
   done
-  curl -fsS --max-time 15 -o /dev/null https://get.k3s.io \
-    || die "no internet access (https://get.k3s.io unreachable)"
+  if [[ -n $OFFLINE_BUNDLE ]]; then
+    [[ -f $OFFLINE_BUNDLE/MANIFEST ]] || die "offline bundle $OFFLINE_BUNDLE is missing MANIFEST"
+    local chart want
+    chart="$(argocd_chart)"
+    # Everything used from the bundle runs as root or lands in the cluster, so check it against the
+    # sha256 node-backup recorded (PART=<path> <sha256>) before using any of it.
+    for f in k3s/k3s k3s/install.sh k3s/k3s-airgap-images-amd64.tar.zst images/cluster.tar \
+             bin/helm deps/node-red-modules.tgz "charts/${chart##*/}"; do
+      [[ -f $OFFLINE_BUNDLE/$f ]] || die "offline bundle $OFFLINE_BUNDLE is missing $f"
+      want="$(awk -v p="PART=$f" '$1 == p {print $2; exit}' "$OFFLINE_BUNDLE/MANIFEST")"
+      [[ -n $want ]] || die "offline bundle MANIFEST has no checksum for $f"
+      [[ $(sha256sum "$OFFLINE_BUNDLE/$f" | cut -d' ' -f1) == "$want" ]] \
+        || die "offline bundle $f does not match its MANIFEST checksum (corrupt or modified)"
+    done
+    info "offline mode: using the bundle at $OFFLINE_BUNDLE (no internet needed)"
+  else
+    curl -fsS --max-time 15 -o /dev/null https://get.k3s.io \
+      || die "no internet access (https://get.k3s.io unreachable)"
+  fi
   info "$(nproc) CPU threads, $(awk '/MemTotal/{printf "%.0f", $2/1048576}' /proc/meminfo) GiB RAM"
 }
 
 base_system() {
   log "Base packages and host settings"
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq
+  # Offline, apt already points at the bundle's local repo (rebuild.sh did the update).
+  [[ -n $OFFLINE_BUNDLE ]] || apt-get update -qq
   apt-get install -y -qq curl git jq >/dev/null
   timedatectl set-timezone "$HOST_TIMEZONE"
   info "timezone: $HOST_TIMEZONE"
   # K3s, Argo CD and Home Assistant together exceed Ubuntu's default of 128
   # inotify instances, which shows up as "too many open files" in pod logs.
-  cat > /etc/sysctl.d/90-rv-lab.conf <<'EOF'
+  cat > "$ROOT/etc/sysctl.d/90-rv-lab.conf" <<'EOF'
 fs.inotify.max_user_instances = 1024
 fs.inotify.max_user_watches = 524288
 EOF
@@ -160,6 +201,8 @@ install_k3s() {
   log "K3s"
   if systemctl is-active -q k3s; then
     info "already running: $(k3s --version | head -1)"
+  elif [[ -n $OFFLINE_BUNDLE ]]; then
+    install_k3s_airgap
   else
     # Download first (with retries and visible errors) rather than piping
     # curl into sh, so a network hiccup fails loudly instead of silently.
@@ -182,10 +225,55 @@ install_k3s() {
     group=$(id -gn "$SUDO_USER")
     install -d -m 0700 -o "$SUDO_USER" -g "$group" "$home/.kube"
     install -m 0600 -o "$SUDO_USER" -g "$group" /etc/rancher/k3s/k3s.yaml "$home/.kube/config"
+    # shellcheck disable=SC2016  # $HOME is meant to expand in the user's shell
     grep -qs 'KUBECONFIG=' "$home/.bashrc" \
       || echo 'export KUBECONFIG=$HOME/.kube/config' >> "$home/.bashrc"
     info "kubectl configured for $SUDO_USER (open a new shell to pick it up)"
   fi
+}
+
+# K3s's air-gap install: the bundle's binary and images, its install.sh with no
+# download, pinned to the K3s version the bundle was taken from. K3s imports
+# every image tarball in agent/images/ when it starts, so the cluster's own
+# images (images/cluster.tar) go there too.
+install_k3s_airgap() {
+  local version images=$ROOT/var/lib/rancher/k3s/agent/images
+  version=$(bundle_value K3S_VERSION)
+  [[ -n $version ]] || die "the offline bundle's MANIFEST has no K3S_VERSION"
+  info "air-gap install of K3s $version from the offline bundle"
+  install -D -m 0755 "$OFFLINE_BUNDLE/k3s/k3s" "$ROOT/usr/local/bin/k3s"
+  install -d -m 0755 "$images"
+  install -m 0644 "$OFFLINE_BUNDLE/k3s/k3s-airgap-images-amd64.tar.zst" "$OFFLINE_BUNDLE/images/cluster.tar" "$images/"
+  INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$version" sh "$OFFLINE_BUNDLE/k3s/install.sh" server \
+    || die "the K3s air-gap installer failed (exit $?); its output is above"
+}
+
+# Writes the K3s HelmChart that installs Argo CD. Offline, the chart comes from
+# the bundle via K3s's air-gap pattern: the .tgz goes in server/static/charts/
+# and the HelmChart points at it on the K3s API (no repo:, no version:).
+# (Not chartContent: K3s's deploy controller keeps the applied object in an
+# annotation, and a ~200 KB chart would exceed the 256 KiB annotation limit.)
+install_argocd_manifest_only() {
+  local src=$REPO_DIR/gitops/argocd/argocd-install.yaml
+  if [[ -z $OFFLINE_BUNDLE ]]; then
+    install -m 0644 "$src" "$MANIFESTS/argocd.yaml"
+    return 0
+  fi
+  local tgz name tmp line
+  tgz=$(argocd_chart)
+  name=$(basename "$tgz")
+  install -D -m 0644 "$tgz" "$ROOT/var/lib/rancher/k3s/server/static/charts/$name"
+  tmp=$(mktemp)
+  while IFS= read -r line || [[ -n $line ]]; do
+    case $line in
+      '  repo:'* | '  version:'*) ;;
+      '  chart:'*) printf '  chart: https://%%{KUBERNETES_API}%%/static/charts/%s\n' "$name" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < "$src" > "$tmp"
+  grep -q '^  chart: https://%{KUBERNETES_API}%/' "$tmp" || die "no 'chart:' line to replace in $src"
+  install -m 0644 "$tmp" "$MANIFESTS/argocd.yaml"
+  rm -f "$tmp"
 }
 
 install_argocd() {
@@ -195,7 +283,7 @@ install_argocd() {
   if kubectl get crd applications.argoproj.io >/dev/null 2>&1; then
     info "Argo CD already installed (Application CRD exists); leaving it as is"
   else
-    install -m 0644 "$REPO_DIR/gitops/argocd/argocd-install.yaml" "$MANIFESTS/argocd.yaml"
+    install_argocd_manifest_only
     wait_for "the Argo CD CRDs" \
       kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=5s
   fi
@@ -219,8 +307,52 @@ retire_old_root() {
   kubectl -n argocd delete application root --cascade=orphan
 }
 
+# Offline there is no GitHub for Argo CD to sync from, so install the chart
+# straight from this clone with Helm, using the values the Argo CD Application
+# carries. `bootstrap.sh --adopt` hands it to Argo CD once back online.
+helm_install_offline() {
+  local values
+  install -D -m 0755 "$OFFLINE_BUNDLE/bin/helm" "$ROOT/usr/local/bin/helm"
+  values=$(mktemp --suffix=.json)
+  kubectl create --dry-run=client -o json -f "$REPO_DIR/gitops/argocd/apps/rv-home-assistant.yaml" \
+    | jq -e .spec.source.helm.valuesObject > "$values"
+  helm upgrade --install rv-home-assistant "$REPO_DIR/charts/rv-home-assistant" -n rv-lab --create-namespace \
+    -f "$values"
+  rm -f "$values"
+}
+
+pvc_bound() {
+  [[ $(kubectl -n rv-lab get pvc "$1" -o jsonpath='{.status.phase}') == Bound ]]
+}
+
+# Node-RED's npm-install init container fails offline until its modules exist,
+# so put the bundle's copy (taken from a working node's /config) into its
+# volume, once, and recreate the pod so the init containers run again.
+seed_node_red_modules() {
+  local pvc=rv-home-assistant-node-red pv dir
+  wait_for "the Node-RED volume to be bound" pvc_bound "$pvc"
+  pv=$(kubectl -n rv-lab get pvc "$pvc" -o jsonpath='{.spec.volumeName}')
+  dir=$(kubectl get pv "$pv" -o jsonpath='{.spec.hostPath.path}{.spec.local.path}')
+  [[ -n $dir ]] || die "could not find the host directory of volume $pv (Node-RED's $pvc)"
+  dir=$ROOT$dir
+  # The same module the npm-install init container's offline fallback checks for;
+  # a failed npm install can leave a partial node_modules without it.
+  if [[ -d $dir/node_modules/node-red-contrib-home-assistant-websocket ]]; then
+    info "Node-RED's npm modules already present in $dir"
+    return 0
+  fi
+  info "seeding Node-RED's npm modules from the offline bundle into $dir"
+  tar -xzf "$OFFLINE_BUNDLE/deps/node-red-modules.tgz" --numeric-owner -C "$dir"
+  kubectl -n rv-lab delete pod -l app.kubernetes.io/instance=rv-home-assistant,app.kubernetes.io/component=node-red \
+    --wait=false
+}
+
 deploy_apps() {
-  if [[ $GITOPS_REVISION == main ]]; then
+  if [[ -n $OFFLINE_BUNDLE ]]; then
+    log "Deploying apps with Helm from this clone (offline bundle; Argo CD takes over after --adopt)"
+    helm_install_offline
+    seed_node_red_modules
+  elif [[ $GITOPS_REVISION == main ]]; then
     log "Deploying apps from git (Argo CD root app)"
     kubectl apply -f "$REPO_DIR/gitops/argocd/root-app.yaml"
     retire_old_root
@@ -233,8 +365,10 @@ deploy_apps() {
       sed "s|targetRevision: main|targetRevision: $GITOPS_REVISION|" "$f" | kubectl apply -f -
     done
   fi
-  wait_for "the rv-home-assistant Application" kubectl -n argocd get application/rv-home-assistant
-  wait_for "rv-home-assistant to sync from GitHub" app_synced rv-home-assistant
+  if [[ -z $OFFLINE_BUNDLE ]]; then
+    wait_for "the rv-home-assistant Application" kubectl -n argocd get application/rv-home-assistant
+    wait_for "rv-home-assistant to sync from GitHub" app_synced rv-home-assistant
+  fi
   wait_for "the MQTT broker" \
     kubectl -n rv-lab rollout status deploy/rv-home-assistant-mosquitto --timeout=5s
   info "Home Assistant's first start pulls a ~1.5 GB image; this can take several minutes"
@@ -242,6 +376,19 @@ deploy_apps() {
     kubectl -n rv-lab rollout status deploy/rv-home-assistant-home-assistant --timeout=5s
   wait_for "LibreCoach Node-RED (installs flow dependencies on first start)" \
     kubectl -n rv-lab rollout status deploy/rv-home-assistant-node-red --timeout=5s
+}
+
+# --adopt: back online after an offline rebuild, apply the root app so Argo CD
+# takes over the Helm-installed apps and syncs them from GitHub. Helm's release
+# records are removed only once Argo CD reports the app Synced.
+adopt() {
+  log "Handing the Helm-installed apps to Argo CD"
+  [[ -z $OFFLINE_BUNDLE ]] || die "--adopt needs the internet; run it without OFFLINE_BUNDLE"
+  kubectl apply -f "$REPO_DIR/gitops/argocd/root-app.yaml"
+  wait_for "the rv-home-assistant Application" kubectl -n argocd get application/rv-home-assistant
+  wait_for "rv-home-assistant to sync from GitHub" app_synced rv-home-assistant
+  info "Argo CD manages rv-home-assistant; removing the Helm release records left by the offline install"
+  kubectl -n rv-lab delete secret -l owner=helm,name=rv-home-assistant
 }
 
 summary() {
@@ -282,6 +429,11 @@ main() {
     sed -n '3,/^# ---/{/^# ---/d;p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
   fi
+  if [[ ${1:-} == --adopt ]]; then
+    [[ $EUID -eq 0 ]] || die "run with sudo: sudo ./bootstrap.sh --adopt"
+    adopt
+    exit 0
+  fi
   preflight
   base_system
   apparmor_mosquitto
@@ -294,4 +446,4 @@ main() {
   summary
 }
 
-main "$@"
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

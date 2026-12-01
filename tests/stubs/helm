@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Test stub: records the call and copies the -f values file to $VALUES_CAPTURE.
+printf '%s\n' "helm $*" >> "${STUB_LOG:?}"
+while (( $# )); do
+  if [[ $1 == -f ]]; then cp "$2" "${VALUES_CAPTURE:?}"; shift; fi
+  shift
+done
