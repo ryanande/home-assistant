@@ -25,6 +25,9 @@ setup() {
   printf '#!/bin/sh\necho "bundle helm $*" >> "%s"\n' "$STUB_LOG" > "$B/bin/helm"
   mkdir -p "$BATS_TEST_TMPDIR/nr/node_modules/node-red-contrib-home-assistant-websocket" "$BATS_TEST_TMPDIR/nr/.npm"
   tar -czf "$B/deps/node-red-modules.tgz" -C "$BATS_TEST_TMPDIR/nr" node_modules .npm
+  # node-backup's PART=<path> <sha256> lines
+  (cd "$B" && find . -type f ! -name MANIFEST | sed 's|^\./||' | sort | while read -r f; do
+    echo "PART=$f $(sha256sum "$f" | cut -d' ' -f1)"; done) >> "$B/MANIFEST"
 
   export ROOT="$BATS_TEST_TMPDIR/root"
   export STUB_PV_PATH=/opt/local-path-provisioner/pvc-1234_rv-lab_rv-home-assistant-node-red
@@ -55,6 +58,20 @@ strict() {
   OFFLINE_BUNDLE="$B" run strict preflight
   [ "$status" -eq 0 ]
   run ! grep -q 'get.k3s.io' "$STUB_LOG"
+}
+
+@test "offline preflight rejects a bundle file that does not match its MANIFEST checksum" {
+  die() { echo "die: $*" >&2; [[ $* != *bundle* ]] || exit 1; }
+  echo tampered >> "$B/k3s/install.sh"
+  OFFLINE_BUNDLE="$B" run strict preflight
+  [ "$status" -ne 0 ]; [[ $output == *"k3s/install.sh does not match its MANIFEST checksum"* ]]
+}
+
+@test "offline preflight rejects a bundle file the MANIFEST has no checksum for" {
+  die() { echo "die: $*" >&2; [[ $* != *bundle* ]] || exit 1; }
+  sed -i '/^PART=bin\/helm /d' "$B/MANIFEST"
+  OFFLINE_BUNDLE="$B" run strict preflight
+  [ "$status" -ne 0 ]; [[ $output == *"no checksum for bin/helm"* ]]
 }
 
 @test "online preflight still checks get.k3s.io (stub sanity)" {

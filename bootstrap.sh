@@ -101,11 +101,19 @@ preflight() {
     [[ -f $REPO_DIR/$f ]] || die "missing $f - run this from a clone of the repo"
   done
   if [[ -n $OFFLINE_BUNDLE ]]; then
-    for f in MANIFEST k3s/k3s k3s/install.sh k3s/k3s-airgap-images-amd64.tar.zst images/cluster.tar \
-             bin/helm deps/node-red-modules.tgz; do
+    [[ -f $OFFLINE_BUNDLE/MANIFEST ]] || die "offline bundle $OFFLINE_BUNDLE is missing MANIFEST"
+    local chart want
+    chart="$(argocd_chart)"
+    # Everything used from the bundle runs as root or lands in the cluster, so check it against the
+    # sha256 node-backup recorded (PART=<path> <sha256>) before using any of it.
+    for f in k3s/k3s k3s/install.sh k3s/k3s-airgap-images-amd64.tar.zst images/cluster.tar \
+             bin/helm deps/node-red-modules.tgz "charts/${chart##*/}"; do
       [[ -f $OFFLINE_BUNDLE/$f ]] || die "offline bundle $OFFLINE_BUNDLE is missing $f"
+      want="$(awk -v p="PART=$f" '$1 == p {print $2; exit}' "$OFFLINE_BUNDLE/MANIFEST")"
+      [[ -n $want ]] || die "offline bundle MANIFEST has no checksum for $f"
+      [[ $(sha256sum "$OFFLINE_BUNDLE/$f" | cut -d' ' -f1) == "$want" ]] \
+        || die "offline bundle $f does not match its MANIFEST checksum (corrupt or modified)"
     done
-    argocd_chart >/dev/null
     info "offline mode: using the bundle at $OFFLINE_BUNDLE (no internet needed)"
   else
     curl -fsS --max-time 15 -o /dev/null https://get.k3s.io \

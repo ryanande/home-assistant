@@ -63,7 +63,8 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 
 `notlost-libre`'s `node-backup` writes an offline rebuild bundle to a USB drive; its `rebuild.sh`
 runs this script with no internet as `OFFLINE_BUNDLE=<bundle dir> ./bootstrap.sh`. In that mode it
-skips the internet check and `apt-get update` (apt already points at the bundle), installs K3s
+skips the internet check and `apt-get update` (apt already points at the bundle), checks every bundle
+file it uses against the sha256 in the bundle's `MANIFEST` before using any of it, installs K3s
 through its air-gap path (binary and images from the bundle, pinned to the bundle's K3s version),
 installs Argo CD from the bundled chart (copied to K3s's `server/static/charts/` and served by
 the K3s API instead of the argo-helm repo), and installs
