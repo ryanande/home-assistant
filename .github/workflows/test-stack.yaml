@@ -49,6 +49,34 @@ env:
   REVISION: ${{ github.head_ref || github.ref_name }}
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+      - run: helm lint --strict charts/rv-home-assistant
+
+      # gitops/argocd/apps/kustomization.yml exists so a node can patch the apps' repoURL
+      # (notlost-libre's forgejo-argocd.sh); with no patch its render must equal the Application
+      # files and list every one of them. Normalised with `kubectl label --local` (no API server;
+      # create --dry-run=client needs one for the Application CRD) and `jq -S`.
+      - name: apps kustomization renders the Application files unchanged
+        env:
+          KUBECONFIG: /dev/null
+        run: |
+          norm() {
+            kubectl label --local -o json "$@" render-check- |
+              jq -S -s '[.[] | if .kind == "List" then .items[] else . end] | sort_by(.kind, .metadata.namespace, .metadata.name)'
+          }
+          files=()
+          for f in gitops/argocd/apps/*.yaml; do files+=(-f "$f"); done
+          k="$(kubectl kustomize gitops/argocd/apps | norm -f -)"
+          f="$(norm "${files[@]}")"
+          test -n "$k" && test "$k" != "[]"
+          if [ "$k" != "$f" ]; then diff <(echo "$k") <(echo "$f"); exit 1; fi
+          echo "kustomize render == Application files"
+
   stack:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
