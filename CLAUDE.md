@@ -2,8 +2,8 @@
 
 ## Passport
 - **Identity:** RV-C lab on the RV's single-node K3s: one umbrella Helm chart (`charts/rv-home-assistant`) deploying Mosquitto, Home Assistant Core and LibreCoach (RV-C CAN decoding), plus the host bootstrap that builds that node.
-- **Owns:** the Home Assistant stack and its chart; `bootstrap.sh` (fresh install of K3s, Argo CD and host CAN config); `host/` CAN files (`can0`, 250 kbit/s, systemd-networkd) for standalone installs; Argo CD install (`gitops/argocd/argocd-install.yaml`, skipped when Argo CD already exists) and the `rv-home-assistant-root` app-of-apps.
-- **Does not own:** other services on the cluster (`notlost-k3s-containers`); workstation and node provisioning (`notlost-libre`). On the RV node `notlost-libre` owns CAN (`host/setup-can0.sh` defers when another udev rule or unit configures `can0`) and tunes the K3s this bootstrap installs.
+- **Owns:** the Home Assistant stack and its chart; `bootstrap.sh` (fresh install of K3s and Argo CD; no CAN setup); Argo CD install (`gitops/argocd/argocd-install.yaml`, skipped when Argo CD already exists) and the `rv-home-assistant-root` app-of-apps.
+- **Does not own:** other services on the cluster (`notlost-k3s-containers`); workstation and node provisioning (`notlost-libre`). `notlost-libre` is the only owner of CAN (`can0`, 250 kbit/s, udev rule + `can-up@can0`, K3s waits for the link) and tunes the K3s this bootstrap installs.
 - **Depends on / depended on by:** shares the cluster and Argo CD pattern with `notlost-k3s-containers`; external: LibreCoach image `ghcr.io/backroads4me/amd64-librecoach`, DSD TECH candleLight CAN adapter, optional Victron Cerbo GX.
 - **Deploys to / runs on:** K3s on a GMKtec NucBox K8 Plus (Ubuntu 24.04/26.04), synced by Argo CD from `main` (self-heal: manual `kubectl` edits are reverted).
 - **Entry points:** `README.md`; `bootstrap.sh`; `gitops/argocd/apps/rv-home-assistant.yaml` (values, `librecoach.version`); `charts/rv-home-assistant/`; `.github/workflows/test-stack.yaml`.
