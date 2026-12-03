@@ -5,7 +5,7 @@
 # Named rv-home-assistant-root (not just "root") so it never collides with
 # another repo's app-of-apps in the same cluster.
 # From then on every Application manifest committed under gitops/argocd/apps/
-# is deployed automatically - adding a new app is just a git push.
+# and listed in gitops/argocd/apps/kustomization.yml is deployed automatically.
 # -----------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: Application

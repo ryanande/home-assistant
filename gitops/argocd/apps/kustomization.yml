@@ -1,0 +1,9 @@
+# Lists every Application in this directory; Argo CD renders the directory through it.
+# It changes nothing by itself (the lint job in .github/workflows/test-stack.yaml checks the render equals
+# the files). It exists so a node can patch the apps' repoURL from its root app (notlost-libre's
+# forgejo-argocd.sh points them at a local Forgejo). Named .yml so the apps/*.yaml globs (bootstrap.sh)
+# still see only Applications. A new app must be added here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rv-home-assistant.yaml

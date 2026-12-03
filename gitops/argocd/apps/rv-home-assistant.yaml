@@ -1,7 +1,8 @@
 # -----------------------------------------------------------------------------
 # rv-home-assistant, deployed by Argo CD straight from this repo's main branch.
 # Every push to main that changes charts/rv-home-assistant/ is rolled out
-# within ~2 minutes. No chart version bump or GitHub Pages release needed.
+# within ~2 minutes from GitHub; ~4 on a node that reads through a local Forgejo.
+# No chart version bump or GitHub Pages release needed.
 # -----------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: Application
