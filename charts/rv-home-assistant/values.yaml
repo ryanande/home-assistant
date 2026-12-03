@@ -11,7 +11,7 @@ global:
 
 # -----------------------------------------------------------------------------
 # Physical CAN bus. vehicle_bridge (re)configures it at RV-C's 250 kbit/s on
-# start; the host's systemd-networkd config (host/) brings it up at boot.
+# start; on the node notlost-libre's can-up@can0 unit brings it up at boot.
 # -----------------------------------------------------------------------------
 canBus:
   interfaceName: can0

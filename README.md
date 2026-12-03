@@ -37,8 +37,7 @@ cd home-assistant
 sudo ./bootstrap.sh
 ```
 
-It takes about 10 minutes and is safe to re-run. It installs the host CAN config, K3s
-and Argo CD, then Argo CD deploys Mosquitto, the CAN bridge and Home Assistant from
+It takes about 10 minutes and is safe to re-run. It installs K3s and Argo CD, then Argo CD deploys Mosquitto, the CAN bridge and Home Assistant from
 this repo. At the end it prints the URLs, the Argo CD `admin` password and the CAN
 status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 
@@ -53,9 +52,9 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
   password under User Info, then `kubectl -n argocd delete secret argocd-initial-admin-secret`.
 
 **Troubleshooting**
-- `can0` missing: plug in the adapter, then `sudo networkctl reconfigure can0` and `candump can0`.
-  If another host setup already configures `can0` (a udev rule or systemd unit),
-  `host/setup-can0.sh` leaves it alone and says so; `CAN_SETUP_FORCE=1` overrides.
+- `can0` missing: this repo does not set up CAN. On the node, notlost-libre's
+  `node-provisioning/setup_node.sh` does (udev rule + `can-up@can0`, 250 kbit/s); run it, plug in
+  the adapter, then check with `ip -details link show can0` and `candump can0`.
 - Ethernet link drops on the I226-V ports are a known issue with Energy Efficient
   Ethernet; `sudo ethtool --set-eee <iface> eee off` fixes it if you see it.
 

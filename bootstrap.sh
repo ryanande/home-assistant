@@ -11,10 +11,12 @@
 #   2. base packages, host timezone, inotify limits
 #   3. grows the LVM root volume into the unused disk (Ubuntu only uses 100 GiB)
 #   4. opens firewall ports if ufw is active
-#   5. host CAN setup (host/setup-can0.sh) - fine if the adapter isn't plugged in
-#   6. installs K3s and gives your login user kubectl access
-#   7. installs Argo CD and applies the root app, which deploys everything else
-#   8. waits for Home Assistant and prints URLs, the Argo CD password and status
+#   5. installs K3s and gives your login user kubectl access
+#   6. installs Argo CD and applies the root app, which deploys everything else
+#   7. waits for Home Assistant and prints URLs, the Argo CD password and status
+#
+# CAN (can0) is not set up here: notlost-libre's node-provisioning/setup_node.sh
+# owns it on the node (udev rule + can-up@can0, and K3s waits for the link).
 #
 # Safe to re-run: every step checks before it changes anything.
 #
@@ -97,7 +99,7 @@ preflight() {
     warn "built for Ubuntu 24.04 and 26.04, found ${PRETTY_NAME:-unknown}; continuing"
   fi
   local f
-  for f in host/setup-can0.sh gitops/argocd/argocd-install.yaml gitops/argocd/root-app.yaml; do
+  for f in gitops/argocd/argocd-install.yaml gitops/argocd/root-app.yaml; do
     [[ -f $REPO_DIR/$f ]] || die "missing $f - run this from a clone of the repo"
   done
   if [[ -n $OFFLINE_BUNDLE ]]; then
@@ -188,13 +190,6 @@ firewall() {
     ufw allow from 10.42.0.0/16 comment 'K3s pods' >/dev/null
     ufw allow from 10.43.0.0/16 comment 'K3s services' >/dev/null
   fi
-}
-
-can_interface() {
-  log "CAN interface"
-  # Installs the networkd config and the k3s.service drop-in BEFORE K3s
-  # exists, so K3s starts after can0 from its very first boot.
-  "$REPO_DIR/host/setup-can0.sh"
 }
 
 install_k3s() {
@@ -409,7 +404,7 @@ summary() {
     Argo CD          https://${ip:-<this-ip>}:8443    (self-signed certificate)
                      user: admin   password: ${pw:-<already changed / secret deleted>}
 
-    CAN can0         ${can:-not detected - plug in the SH-C31G, then: sudo networkctl reconfigure can0}
+    CAN can0         ${can:-not detected - plug in the SH-C31G; CAN is set up by notlost-libre setup_node.sh}
     vehicle_bridge   ${bridge:-not found}   can/status: ${canstatus:-<none yet>}
 
     Next steps
@@ -439,7 +434,6 @@ main() {
   apparmor_mosquitto
   extend_root
   firewall
-  can_interface
   install_k3s
   install_argocd
   deploy_apps
