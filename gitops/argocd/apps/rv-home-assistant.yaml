@@ -33,9 +33,9 @@ spec:
         librecoach:
           version: "1.7.2"
           options:
-            victron_enabled: false
+            victron_enabled: true
           victron:
-            gxAddress: ""        # Cerbo GX IP, once it has a DHCP reservation
+            gxAddress: "192.168.50.191"   # Cerbo GX (DHCP reservation on the router)
   destination:
     server: https://kubernetes.default.svc
     namespace: rv-lab
