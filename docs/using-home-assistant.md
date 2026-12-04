@@ -61,9 +61,11 @@ between app versions; look for the closest match.
 4. Change it to **http://notlost.lan:8123** and go back. The app reconnects within a few seconds.
    If it still can't connect, use **http://192.168.50.87:8123** instead.
 
-Can't find that setting? On the same Companion app screen, remove the server, then add it again
-with the address from step 4 and sign in. Your dashboards and settings live on the RV computer,
-not on the phone, so nothing is lost.
+Can't find that setting? Don't remove the server from the app to add it again: Home Assistant
+would treat the phone as a new device, and any automation that sends notifications to this phone
+can quietly stop working. Use Home Assistant in the phone's browser at the address from step 4
+for now, and tell Ryan: he can change the app's address with you, or re-add it and fix those
+automations.
 
 **Changing it back:** when Ryan says it is fixed, do the same steps and set the address
 back to **https://ha.rv.buzzuti.com**.
