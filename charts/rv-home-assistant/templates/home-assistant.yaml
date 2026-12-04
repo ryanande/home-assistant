@@ -2,6 +2,21 @@
 {{- $h := .Values.homeAssistant }}
 {{- $name := printf "%s-home-assistant" (include "rvha.fullname" .) }}
 {{- $claim := default $name $h.existingClaim }}
+{{- $proxy := $h.ingress.enabled }}
+{{- if $proxy }}
+# Script that keeps the managed reverse-proxy block in /config/configuration.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-proxy-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rvha.labels" (dict "ctx" $ "component" "home-assistant") | nindent 4 }}
+data:
+  ensure-proxy-config.sh: |
+    {{- .Files.Get "files/ensure-proxy-config.sh" | nindent 4 }}
+---
+{{- end }}
 {{- if not $h.existingClaim }}
 # -----------------------------------------------------------------------------
 # Home Assistant /config volume. Neither an accidental `helm uninstall`
@@ -58,6 +73,27 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 60
+      {{- if $proxy }}
+      # Adds/refreshes the managed `http:` reverse-proxy block (see README). It leaves
+      # configuration.yaml alone if you have your own http: key or damaged markers, and
+      # does nothing until Home Assistant has created the file (first start).
+      initContainers:
+        - name: proxy-config
+          image: {{ printf "%s:%s" $h.image.repository $h.image.tag | quote }}
+          imagePullPolicy: {{ $h.image.pullPolicy }}
+          command: ["sh", "/scripts/ensure-proxy-config.sh", "/config/configuration.yaml"]
+          env:
+            - name: TRUSTED_PROXIES
+              value: {{ join " " $h.trustedProxies | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: proxy-config-script
+              mountPath: /scripts
+              readOnly: true
+      {{- end }}
       containers:
         - name: home-assistant
           image: {{ printf "%s:%s" $h.image.repository $h.image.tag | quote }}
@@ -101,6 +137,11 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: {{ $claim }}
+        {{- if $proxy }}
+        - name: proxy-config-script
+          configMap:
+            name: {{ $name }}-proxy-config
+        {{- end }}
       {{- with $h.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

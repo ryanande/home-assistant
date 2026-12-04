@@ -23,6 +23,7 @@ on:
       - "gitops/**"
       - "charts/**"
       - "scripts/**"
+      - "tests/**"
       - .github/workflows/test-stack.yaml
   pull_request:
     paths:
@@ -30,6 +31,7 @@ on:
       - "gitops/**"
       - "charts/**"
       - "scripts/**"
+      - "tests/**"
       - .github/workflows/test-stack.yaml
   workflow_dispatch:
 
@@ -54,6 +56,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: azure/setup-helm@v5
       - run: helm lint --strict charts/rv-home-assistant
+      - name: Install bats and shellcheck
+        run: sudo apt-get update && sudo apt-get install -y bats shellcheck
+      - name: bats tests (stubs only; no cluster)
+        run: bats tests
+      - run: shellcheck charts/rv-home-assistant/files/ensure-proxy-config.sh
 
       # gitops/argocd/apps/kustomization.yml exists so a node can patch the apps' repoURL
       # (notlost-libre's forgejo-argocd.sh); with no patch its render must equal the Application
