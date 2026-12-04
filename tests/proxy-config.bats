@@ -150,3 +150,48 @@ block() {
   cmp "$CFG" "$BATS_TEST_TMPDIR/before"
   [[ "$output" == *"TRUSTED_PROXIES"* ]]
 }
+
+# BusyBox awk exits 0 even when its output could not be written (ENOSPC); a fake awk that
+# silently writes a short result and exits 0 stands in for that.
+fake_awk() {
+  FAKEBIN="$BATS_TEST_TMPDIR/fakebin"
+  mkdir -p "$FAKEBIN"
+  cat > "$FAKEBIN/awk" <<'FAKE'
+#!/bin/sh
+for last; do :; done
+head -n 1 "$last"
+exit 0
+FAKE
+  chmod +x "$FAKEBIN/awk"
+  # BusyBox sh may run its own awk applet instead of searching PATH, so pass it explicitly.
+  export AWK="$FAKEBIN/awk"
+}
+
+@test "short awk output with exit 0 (no managed block): file unchanged, log says I/O error" {
+  printf 'a: 1\nb: 2\nc: 3\n' > "$CFG"
+  cp -p "$CFG" "$BATS_TEST_TMPDIR/before"
+  fake_awk
+  run sh "$S" "$CFG"
+  [ "$status" -eq 0 ]
+  cmp "$CFG" "$BATS_TEST_TMPDIR/before"
+  [[ "$output" == *"could not process"* ]]
+  [[ "$output" == *"I/O error"* ]]
+  [ "$(ls -A "$CFGDIR")" = "configuration.yaml" ]
+}
+
+@test "short awk output with exit 0 (managed block present): file unchanged, log says I/O error" {
+  { printf 'a: 1\nb: 2\n'; block 10.0.0.0/8; printf 'c: 3\n'; } > "$CFG"
+  cp -p "$CFG" "$BATS_TEST_TMPDIR/before"
+  fake_awk
+  run sh "$S" "$CFG"
+  [ "$status" -eq 0 ]
+  cmp "$CFG" "$BATS_TEST_TMPDIR/before"
+  [[ "$output" == *"could not process"* ]]
+}
+
+@test "a deliberate marker problem is reported as a marker problem, not I/O" {
+  printf '%s\nmid: 1\n%s\n' "$END" "$BEGIN" > "$CFG"
+  run sh "$S" "$CFG"
+  [[ "$output" == *"marker"* ]]
+  [[ "$output" != *"I/O error"* ]]
+}

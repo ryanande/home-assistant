@@ -42,9 +42,15 @@ this repo. At the end it prints the URLs, the Argo CD `admin` password and the C
 status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 
 **4. Finish in the browser**
-- Home Assistant `https://ha.rv.buzzuti.com` (or `http://<mini-pc-ip>:8123`): create your
-  account, then set Home Assistant's own URL: Settings → System → Network → Home Assistant URL,
-  `https://ha.rv.buzzuti.com` for both local and internet. Then Settings → Devices &
+- Home Assistant: do onboarding at `http://notlost.lan:8123` (or `http://<mini-pc-ip>:8123`),
+  not at the https name yet: create your account. On a brand-new install, then restart the pod
+  once: `kubectl -n rv-lab rollout restart deploy/rv-home-assistant-home-assistant`. Home
+  Assistant only creates `configuration.yaml` on its first start, so the proxy block (see
+  "Home Assistant at https://ha.rv.buzzuti.com") lands at the restart, and until then
+  `https://ha.rv.buzzuti.com` answers 400. After that, set Home Assistant's own URL: Settings →
+  System → Network → Home Assistant URL, `https://ha.rv.buzzuti.com` for both local and
+  internet, and use that address from then on. (Where `configuration.yaml` already exists, as on the
+  RV node, the block was added when the pod started and no extra restart is needed.) Then Settings → Devices &
   Services → Add Integration → MQTT → broker
   `rv-home-assistant-mosquitto.rv-lab.svc.cluster.local`, port `1883`.
 - LibreCoach: in Home Assistant open your profile → Security → Long-lived access tokens →

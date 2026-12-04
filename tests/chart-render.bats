@@ -35,6 +35,9 @@ render() { helm template rv "$CHART" --namespace rv-lab "$@"; }
   [[ "$init" == *"image: $img"* ]]
   [[ "$init" == *"mountPath: /config"* ]]
   [[ "$init" == *"TRUSTED_PROXIES"* ]]
+  # fail open: a script failure must never keep Home Assistant from starting
+  [[ "$init" == *'sh /scripts/ensure-proxy-config.sh /config/configuration.yaml ||'* ]]
+  [[ "$init" == *"Home Assistant starts without the proxy settings"* ]]
   [[ "$init" == *"10.42.0.0/16"* ]]
 }
 

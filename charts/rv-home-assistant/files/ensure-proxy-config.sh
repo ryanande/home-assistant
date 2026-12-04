@@ -1,6 +1,7 @@
 #!/bin/sh
 # Keeps a managed reverse-proxy block at the end of Home Assistant's configuration.yaml.
 # Usage: TRUSTED_PROXIES="10.42.0.0/16 ..." ensure-proxy-config.sh CONFIG_FILE
+# (AWK=<path> overrides the awk binary; the tests use it to inject a failing one.)
 #
 # POSIX sh + BusyBox awk (runs as an init container in the HA image). Each step writes its
 # own temp file (no pipes, so `set -e` sees every failure); the file is replaced with `mv`
@@ -42,16 +43,34 @@ if [ "$nb" -ne "$ne" ]; then
   exit 0
 fi
 
-# Step 1: the file without the managed block (verifies BEGIN comes before END).
-awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
-  index($0, b) == 1 { if (inblk) bad = 1; inblk = 1; next }
-  index($0, e) == 1 { if (!inblk) bad = 1; inblk = 0; next }
+# BusyBox awk exits 0 even when it could not write its output (disk full), so nothing built
+# from $stripped is trusted until its size is checked by other means (line counts from grep).
+lines() { grep -c '' "$1" || true; }
+total="$(lines "$cfg")"
+blocklines=0
+if [ "$nb" -eq 1 ]; then
+  bl="$(grep -n "^$BEGIN_MARK" "$cfg")"
+  el="$(grep -n "^$END_MARK" "$cfg")"
+  bl="${bl%%:*}"
+  el="${el%%:*}"
+  if [ "$el" -lt "$bl" ]; then
+    log "END marker before BEGIN marker in $cfg; leaving it unchanged, fix it by hand"
+    exit 0
+  fi
+  blocklines=$((el - bl + 1))
+fi
+unsafe() { log "could not process $cfg safely (I/O error?); left unchanged"; exit 0; }
+
+# Step 1: the file without the managed block.
+rc=0
+# shellcheck disable=SC2016  # awk program, not shell
+"${AWK:-awk}" -v b="$BEGIN_MARK" -v e="$END_MARK" '
+  index($0, b) == 1 { inblk = 1; next }
+  index($0, e) == 1 { inblk = 0; next }
   !inblk { print }
-  END { if (inblk || bad) exit 3 }
-' "$cfg" > "$stripped" || {
-  log "END marker before BEGIN (or BEGIN without END) in $cfg; leaving it unchanged, fix it by hand"
-  exit 0
-}
+' "$cfg" > "$stripped" || rc=$?
+[ "$rc" -eq 0 ] || unsafe
+[ "$(lines "$stripped")" -eq $((total - blocklines)) ] || unsafe
 
 # Step 2: a user's own top-level http: key makes ours a duplicate.
 if grep -q '^http:' "$stripped"; then
@@ -64,6 +83,11 @@ cp "$stripped" "$new"
 if [ -s "$new" ] && [ -n "$(tail -c 1 "$new")" ]; then
   echo >> "$new"
 fi
+set -f
+# shellcheck disable=SC2086  # word splitting of the CIDR list is intended
+set -- $TRUSTED_PROXIES
+set +f
+np=$#
 sep=
 if [ -s "$new" ] && [ "$nb" -eq 0 ]; then sep=yes; fi
 {
@@ -72,16 +96,13 @@ if [ -s "$new" ] && [ "$nb" -eq 0 ]; then sep=yes; fi
   echo "http:"
   echo "  use_x_forwarded_for: true"
   echo "  trusted_proxies:"
-  set -f
-  for p in $TRUSTED_PROXIES; do echo "    - $p"; done
-  set +f
+  for p in "$@"; do echo "    - $p"; done
   echo "$END_MARK"
 } >> "$new"
 
-if [ ! -s "$new" ]; then
-  log "internal error: empty result; leaving $cfg unchanged"
-  exit 0
-fi
+extra=0
+if [ -n "$sep" ]; then extra=1; fi
+[ "$(lines "$new")" -eq $(( $(lines "$stripped") + extra + 5 + np )) ] || unsafe
 if cmp -s "$cfg" "$new"; then
   log "$cfg already current"
   exit 0
@@ -89,6 +110,7 @@ fi
 
 # Keep owner and mode of the original, then swap it in atomically.
 cp -p "$cfg" "$stripped"
-cat "$new" > "$stripped"
+cat "$new" > "$stripped" || unsafe
+cmp -s "$new" "$stripped" || unsafe
 mv "$stripped" "$cfg"
 log "updated the managed proxy block in $cfg"

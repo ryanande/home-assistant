@@ -81,7 +81,11 @@ spec:
         - name: proxy-config
           image: {{ printf "%s:%s" $h.image.repository $h.image.tag | quote }}
           imagePullPolicy: {{ $h.image.pullPolicy }}
-          command: ["sh", "/scripts/ensure-proxy-config.sh", "/config/configuration.yaml"]
+          # Fails open: whatever goes wrong, Home Assistant still starts (without the proxy settings).
+          command:
+            - sh
+            - -c
+            - 'sh /scripts/ensure-proxy-config.sh /config/configuration.yaml || echo "proxy-config: failed; Home Assistant starts without the proxy settings"'
           env:
             - name: TRUSTED_PROXIES
               value: {{ join " " $h.trustedProxies | quote }}
