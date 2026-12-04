@@ -143,10 +143,8 @@ homeAssistant:
     enabled: true
     host: ha.rv.buzzuti.com
 
-  # Written into the managed `http:` block of configuration.yaml (pod CIDR: Traefik's
-  # requests reach HA from a pod address). Ignored when ingress is disabled.
-  trustedProxies:
-    - 10.42.0.0/16
+  # Behind Traefik, Home Assistant must trust the pod network (10.42.0.0/16) as a reverse proxy. That is set once in
+  # Home Assistant itself (Settings > System > Network), not here: see README "HTTPS name".
 
   # Extra env for the HA container.
   extraEnv: []
