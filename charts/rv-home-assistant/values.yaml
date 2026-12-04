@@ -137,6 +137,17 @@ homeAssistant:
     port: 8123
     annotations: {}
 
+  # https://<host> through the cluster's Traefik (wildcard certificate loaded by another
+  # repo; plain http://<node>:8123 keeps working). Needs the Traefik IngressRoute CRD.
+  ingress:
+    enabled: true
+    host: ha.rv.buzzuti.com
+
+  # Written into the managed `http:` block of configuration.yaml (pod CIDR: Traefik's
+  # requests reach HA from a pod address). Ignored when ingress is disabled.
+  trustedProxies:
+    - 10.42.0.0/16
+
   # Extra env for the HA container.
   extraEnv: []
 

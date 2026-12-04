@@ -42,7 +42,15 @@ this repo. At the end it prints the URLs, the Argo CD `admin` password and the C
 status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 
 **4. Finish in the browser**
-- Home Assistant `http://<mini-pc-ip>:8123`: create your account, then Settings → Devices &
+- Home Assistant: do onboarding at `http://notlost.lan:8123` (or `http://<mini-pc-ip>:8123`),
+  not at the https name yet: create your account. On a brand-new install, then restart the pod
+  once: `kubectl -n rv-lab rollout restart deploy/rv-home-assistant-home-assistant`. Home
+  Assistant only creates `configuration.yaml` on its first start, so the proxy block (see
+  "Home Assistant at https://ha.rv.buzzuti.com") lands at the restart, and until then
+  `https://ha.rv.buzzuti.com` answers 400. After that, set Home Assistant's own URL: Settings →
+  System → Network → Home Assistant URL, `https://ha.rv.buzzuti.com` for both local and
+  internet, and use that address from then on. (Where `configuration.yaml` already exists, as on the
+  RV node, the block was added when the pod started and no extra restart is needed.) Then Settings → Devices &
   Services → Add Integration → MQTT → broker
   `rv-home-assistant-mosquitto.rv-lab.svc.cluster.local`, port `1883`.
 - LibreCoach: in Home Assistant open your profile → Security → Long-lived access tokens →
@@ -111,6 +119,42 @@ from the add-on environment instead:
   reservation. Then set `librecoach.options.victron_enabled: true` and
   `librecoach.victron.gxAddress: <cerbo-ip>` (the flows look for `venus.local`, which pods can't resolve).
 - **Not wired up yet**: Bluetooth devices (Micro-Air, Hughes) need Home Assistant Bluetooth access.
+
+## Home Assistant at https://ha.rv.buzzuti.com
+
+The chart adds a Traefik `IngressRoute` (`ha`, entrypoint `websecure`) from
+`https://ha.rv.buzzuti.com` to the Home Assistant Service on 8123. Traefik's default certificate
+(a wildcard for `*.rv.buzzuti.com`, loaded from another repo) does the TLS, so the route has no
+certificate of its own. `http://<mini-pc-ip>:8123` and `http://notlost.lan:8123` keep working
+unchanged. Values: `homeAssistant.ingress.enabled` / `.host`, `homeAssistant.trustedProxies`.
+
+Home Assistant must be told to trust Traefik's forwarded headers, or it answers 400. An init
+container (`proxy-config`, script `charts/rv-home-assistant/files/ensure-proxy-config.sh`) keeps
+this block at the end of `/config/configuration.yaml` on every pod start:
+
+```yaml
+# BEGIN rv-home-assistant chart: reverse proxy (managed; edit trustedProxies in the chart)
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 10.42.0.0/16
+# END rv-home-assistant chart
+```
+
+- **Change the trusted networks**: edit `homeAssistant.trustedProxies` (a list of CIDRs; the
+  default is the K3s pod range) in the chart values or the Application's values, push to `main`.
+  The block is rewritten at the next Home Assistant pod start; do not edit inside the markers.
+- The script does nothing, and logs why (`kubectl -n rv-lab logs deploy/<release>-home-assistant
+  -c proxy-config`), if you already have your own top-level `http:` key (add
+  `use_x_forwarded_for: true` and `trusted_proxies` there yourself), or if the BEGIN/END markers
+  are unpaired or repeated (fix by hand). It never creates the file: on a first install it adds the
+  block at the next pod start, after Home Assistant has created `configuration.yaml`.
+- **Companion app**: server address `https://ha.rv.buzzuti.com` (fallback
+  `http://notlost.lan:8123`).
+- One-pager for Jenn and guests: [docs/using-home-assistant.md](docs/using-home-assistant.md).
+- Needs the Traefik `IngressRoute` CRD (`traefik.io/v1alpha1`, bundled with K3s's Traefik).
+- Tests: `bats tests` (stubs only; run in CI). Run `tests/proxy-config.bats` with BusyBox `sh`/`awk`
+  first on `PATH` to check the script against the HA image's shell.
 
 ## Day-to-day
 

@@ -1,0 +1,27 @@
+#!/usr/bin/env bats
+# docs/using-home-assistant.md is for people who never open a terminal. The k3s repo's
+# certificate-expired.md and the start page send them here for switching the app's server address,
+# so those steps must be in it.
+
+GUIDE="${BATS_TEST_DIRNAME}/../docs/using-home-assistant.md"
+
+# section TITLE: the text of the "## TITLE" section
+section() {
+  awk -v t="## $1" '$0 == t {f = 1; next} f && /^## / {exit} f' "$GUIDE"
+}
+
+@test "guide: 'If the app stops connecting' says how to change the server address and back" {
+  s="$(section 'If the app stops connecting')"
+  [ -n "$s" ]
+  grep -qiF 'server' <<<"$s"
+  grep -qF 'Companion app' <<<"$s"
+  grep -qF 'http://notlost.lan:8123' <<<"$s"
+  grep -qF 'http://192.168.50.87:8123' <<<"$s"
+  grep -qiF 'back to **https://ha.rv.buzzuti.com**' <<<"$s"
+}
+
+@test "guide: never promises the fallback 'always' works, and gives the IP as the last resort" {
+  run grep -qiE 'always works' "$GUIDE"
+  [ "$status" -ne 0 ]
+  grep -qF 'http://192.168.50.87:8123' <<<"$(section 'Good to know')"
+}
