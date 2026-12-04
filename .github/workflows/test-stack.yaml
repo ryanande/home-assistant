@@ -60,7 +60,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bats shellcheck
       - name: bats tests (stubs only; no cluster)
         run: bats tests
-      - run: shellcheck charts/rv-home-assistant/files/ensure-proxy-config.sh
+      - run: shellcheck charts/rv-home-assistant/files/remove-proxy-block.sh
 
       # gitops/argocd/apps/kustomization.yml exists so a node can patch the apps' repoURL
       # (notlost-libre's forgejo-argocd.sh); with no patch its render must equal the Application

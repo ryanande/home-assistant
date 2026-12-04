@@ -2,9 +2,8 @@
 {{- $h := .Values.homeAssistant }}
 {{- $name := printf "%s-home-assistant" (include "rvha.fullname" .) }}
 {{- $claim := default $name $h.existingClaim }}
-{{- $proxy := $h.ingress.enabled }}
-{{- if $proxy }}
-# Script that keeps the managed reverse-proxy block in /config/configuration.yaml.
+# Script that removes the chart's old reverse-proxy block from /config/configuration.yaml (Home Assistant now keeps
+# those settings in .storage/http, set under Settings > System > Network; see README).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -13,10 +12,9 @@ metadata:
   labels:
     {{- include "rvha.labels" (dict "ctx" $ "component" "home-assistant") | nindent 4 }}
 data:
-  ensure-proxy-config.sh: |
-    {{- .Files.Get "files/ensure-proxy-config.sh" | nindent 4 }}
+  remove-proxy-block.sh: |
+    {{- .Files.Get "files/remove-proxy-block.sh" | nindent 4 }}
 ---
-{{- end }}
 {{- if not $h.existingClaim }}
 # -----------------------------------------------------------------------------
 # Home Assistant /config volume. Neither an accidental `helm uninstall`
@@ -73,22 +71,17 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 60
-      {{- if $proxy }}
-      # Adds/refreshes the managed `http:` reverse-proxy block (see README). It leaves
-      # configuration.yaml alone if you have your own http: key or damaged markers, and
-      # does nothing until Home Assistant has created the file (first start).
+      # Removes the old managed `http:` reverse-proxy block this chart used to write (Home Assistant 2026.x ignores
+      # it and raises a repair issue). Touches only one complete BEGIN/END pair; anything else is left alone and logged.
       initContainers:
-        - name: proxy-config
+        - name: remove-proxy-block
           image: {{ printf "%s:%s" $h.image.repository $h.image.tag | quote }}
           imagePullPolicy: {{ $h.image.pullPolicy }}
-          # Fails open: whatever goes wrong, Home Assistant still starts (without the proxy settings).
+          # Fails open: whatever goes wrong, Home Assistant still starts.
           command:
             - sh
             - -c
-            - 'sh /scripts/ensure-proxy-config.sh /config/configuration.yaml || echo "proxy-config: failed; Home Assistant starts without the proxy settings"'
-          env:
-            - name: TRUSTED_PROXIES
-              value: {{ join " " $h.trustedProxies | quote }}
+            - 'sh /scripts/remove-proxy-block.sh /config/configuration.yaml || echo "remove-proxy-block: failed; Home Assistant starts anyway"'
           securityContext:
             allowPrivilegeEscalation: false
           volumeMounts:
@@ -97,7 +90,6 @@ spec:
             - name: proxy-config-script
               mountPath: /scripts
               readOnly: true
-      {{- end }}
       containers:
         - name: home-assistant
           image: {{ printf "%s:%s" $h.image.repository $h.image.tag | quote }}
@@ -141,11 +133,9 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: {{ $claim }}
-        {{- if $proxy }}
         - name: proxy-config-script
           configMap:
             name: {{ $name }}-proxy-config
-        {{- end }}
       {{- with $h.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

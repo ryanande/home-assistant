@@ -34,31 +34,30 @@ render() { helm template rv "$CHART" --namespace rv-lab "$@"; }
   [ -n "$init" ]
   [[ "$init" == *"image: $img"* ]]
   [[ "$init" == *"mountPath: /config"* ]]
-  [[ "$init" == *"TRUSTED_PROXIES"* ]]
   # fail open: a script failure must never keep Home Assistant from starting
-  [[ "$init" == *'sh /scripts/ensure-proxy-config.sh /config/configuration.yaml ||'* ]]
-  [[ "$init" == *"Home Assistant starts without the proxy settings"* ]]
-  [[ "$init" == *"10.42.0.0/16"* ]]
+  [[ "$init" == *'sh /scripts/remove-proxy-block.sh /config/configuration.yaml ||'* ]]
+  [[ "$init" == *"Home Assistant starts anyway"* ]]
+  [[ "$init" != *"TRUSTED_PROXIES"* ]]
 }
 
 @test "ConfigMap carries the script" {
   out="$(render --show-only templates/home-assistant.yaml)"
-  [[ "$out" == *"ensure-proxy-config.sh: |"* ]]
+  [[ "$out" == *"remove-proxy-block.sh: |"* ]]
+  [[ "$out" != *"ensure-proxy-config.sh"* ]]
   [[ "$out" == *"BEGIN rv-home-assistant chart"* ]]
 }
 
-@test "ingress.enabled=false renders no IngressRoute and no init container" {
+@test "ingress.enabled=false renders no IngressRoute; the cleanup still runs" {
   run render --set homeAssistant.ingress.enabled=false --show-only templates/ingressroute.yaml
   [ "$status" -ne 0 ] || [[ "$output" != *"IngressRoute"* ]]
   out="$(render --set homeAssistant.ingress.enabled=false)"
   [[ "$out" != *"kind: IngressRoute"* ]]
   ha="$(render --set homeAssistant.ingress.enabled=false --show-only templates/home-assistant.yaml)"
   [[ "$ha" == *"kind: Deployment"* ]]
-  [[ "$ha" != *"initContainers:"* ]]
+  [[ "$ha" == *"remove-proxy-block"* ]]
 }
 
-@test "trustedProxies and host are values" {
-  out="$(render --set 'homeAssistant.trustedProxies={10.0.0.0/8,172.16.0.0/12}' --set homeAssistant.ingress.host=x.example.org)"
-  [[ "$out" == *'10.0.0.0/8 172.16.0.0/12'* ]]
+@test "the host is a value" {
+  out="$(render --set homeAssistant.ingress.host=x.example.org)"
   [[ "$out" == *'Host(`x.example.org`)'* ]]
 }
