@@ -109,7 +109,11 @@ jobs:
           victron=$(mq -t librecoach/config/victron_enabled); echo "librecoach/config/victron_enabled = $victron"
           test "$status" = no_interface   # no CAN adapter on a runner: expected
           test "$bridge" = online
-          test "$victron" = false
+          # the deployed Application's own setting (gitops/argocd/apps/rv-home-assistant.yaml), else the chart default
+          want=$(kubectl -n argocd get application rv-home-assistant \
+            -o jsonpath='{.spec.source.helm.valuesObject.librecoach.options.victron_enabled}')
+          echo "expected victron_enabled = ${want:-false}"
+          test "$victron" = "${want:-false}"
 
       - name: Onboard Home Assistant and store its token
         run: |
