@@ -25,3 +25,12 @@ section() {
   [ "$status" -ne 0 ]
   grep -qF 'http://192.168.50.87:8123' <<<"$(section 'Good to know')"
 }
+
+@test "guide: does not send people to remove and re-add the server (it can break phone notifications)" {
+  s="$(section 'If the app stops connecting')"
+  run grep -qiE 'nothing is lost' "$GUIDE"
+  [ "$status" -ne 0 ]
+  grep -qiF "Don't remove the server" <<<"$s"
+  grep -qiF 'notifications' <<<"$s"
+  grep -qiF 'tell Ryan' <<<"$s"
+}
