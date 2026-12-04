@@ -1,7 +1,7 @@
 #!/bin/sh
 # Keeps a managed reverse-proxy block at the end of Home Assistant's configuration.yaml.
 # Usage: TRUSTED_PROXIES="10.42.0.0/16 ..." ensure-proxy-config.sh CONFIG_FILE
-# (AWK=<path> overrides the awk binary; the tests use it to inject a failing one.)
+# (ENSURE_PROXY_AWK=<path> overrides the awk binary; the tests use it to inject a failing one.)
 #
 # POSIX sh + BusyBox awk (runs as an init container in the HA image). Each step writes its
 # own temp file (no pipes, so `set -e` sees every failure); the file is replaced with `mv`
@@ -30,7 +30,8 @@ dir="$(dirname "$cfg")"
 base="$(basename "$cfg")"
 stripped="$(mktemp "$dir/.$base.stripped.XXXXXX")"
 new="$(mktemp "$dir/.$base.new.XXXXXX")"
-trap 'rm -f "$stripped" "$new"' EXIT
+part="$(mktemp "$dir/.$base.part.XXXXXX")"
+trap 'rm -f "$stripped" "$new" "$part"' EXIT
 
 nb="$(grep -c "^$BEGIN_MARK" "$cfg" || true)"
 ne="$(grep -c "^$END_MARK" "$cfg" || true)"
@@ -48,6 +49,8 @@ fi
 lines() { grep -c '' "$1" || true; }
 total="$(lines "$cfg")"
 blocklines=0
+bl=1
+el=0
 if [ "$nb" -eq 1 ]; then
   bl="$(grep -n "^$BEGIN_MARK" "$cfg")"
   el="$(grep -n "^$END_MARK" "$cfg")"
@@ -59,18 +62,28 @@ if [ "$nb" -eq 1 ]; then
   fi
   blocklines=$((el - bl + 1))
 fi
+# Expected size of $stripped in bytes: the lines before and after the block (head/tail, not
+# awk), plus a newline if the last line is outside the block and lacks one (awk adds it).
+expect=0
+head -n $((bl - 1)) "$cfg" > "$part" || { log "could not process $cfg safely (I/O error?); left unchanged"; exit 0; }
+expect=$(( $(wc -c < "$part") ))
+tail -n +$((el + 1)) "$cfg" > "$part" || { log "could not process $cfg safely (I/O error?); left unchanged"; exit 0; }
+after=$(( $(wc -c < "$part") ))
+expect=$((expect + after))
+if [ "$after" -gt 0 ] && [ -n "$(tail -c 1 "$cfg")" ]; then expect=$((expect + 1)); fi
 unsafe() { log "could not process $cfg safely (I/O error?); left unchanged"; exit 0; }
 
 # Step 1: the file without the managed block.
 rc=0
 # shellcheck disable=SC2016  # awk program, not shell
-"${AWK:-awk}" -v b="$BEGIN_MARK" -v e="$END_MARK" '
+"${ENSURE_PROXY_AWK:-awk}" -v b="$BEGIN_MARK" -v e="$END_MARK" '
   index($0, b) == 1 { inblk = 1; next }
   index($0, e) == 1 { inblk = 0; next }
   !inblk { print }
 ' "$cfg" > "$stripped" || rc=$?
 [ "$rc" -eq 0 ] || unsafe
 [ "$(lines "$stripped")" -eq $((total - blocklines)) ] || unsafe
+[ "$(wc -c < "$stripped")" -eq "$expect" ] || unsafe
 
 # Step 2: a user's own top-level http: key makes ours a duplicate.
 if grep -q '^http:' "$stripped"; then

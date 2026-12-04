@@ -164,7 +164,7 @@ exit 0
 FAKE
   chmod +x "$FAKEBIN/awk"
   # BusyBox sh may run its own awk applet instead of searching PATH, so pass it explicitly.
-  export AWK="$FAKEBIN/awk"
+  export ENSURE_PROXY_AWK="$FAKEBIN/awk"
 }
 
 @test "short awk output with exit 0 (no managed block): file unchanged, log says I/O error" {
@@ -194,4 +194,40 @@ FAKE
   run sh "$S" "$CFG"
   [[ "$output" == *"marker"* ]]
   [[ "$output" != *"I/O error"* ]]
+}
+
+@test "mid-line cut that keeps the line count: file unchanged, log says I/O error" {
+  printf 'a: 1\nautomation: !include automations.yaml\n' > "$CFG"
+  cp -p "$CFG" "$BATS_TEST_TMPDIR/before"
+  FAKEBIN="$BATS_TEST_TMPDIR/fakebin"; mkdir -p "$FAKEBIN"
+  cat > "$FAKEBIN/awk" <<'FAKE'
+#!/bin/sh
+for last; do :; done
+sed 's/!include automations.yaml/!inc/' "$last"
+exit 0
+FAKE
+  chmod +x "$FAKEBIN/awk"
+  export ENSURE_PROXY_AWK="$FAKEBIN/awk"
+  run sh "$S" "$CFG"
+  [ "$status" -eq 0 ]
+  cmp "$CFG" "$BATS_TEST_TMPDIR/before"
+  [[ "$output" == *"I/O error"* ]]
+  [[ "$output" != *"updated"* ]]
+}
+
+@test "no false positives: CRLF, empty file, block at end, unterminated last line, unterminated END" {
+  printf 'a: 1\r\nb: 2\r\n' > "$CFG"
+  run sh "$S" "$CFG"; [[ "$output" == *"updated"* ]]
+  grep -q $'^a: 1\r$' "$CFG"
+  : > "$CFG"
+  run sh "$S" "$CFG"; [[ "$output" == *"updated"* ]]
+  [ "$(head -n 1 "$CFG")" = "$BEGIN" ]
+  run sh "$S" "$CFG"; [[ "$output" == *"already current"* ]]
+  printf 'a: 1\n%s' "$(block 10.0.0.0/8)" > "$CFG"   # END has no trailing newline
+  run sh "$S" "$CFG"; [[ "$output" == *"updated"* ]]
+  printf 'a: 1\n%s\nlast: no-newline' "$(block 10.0.0.0/8)" > "$CFG"
+  run sh "$S" "$CFG"; [[ "$output" == *"updated"* ]]
+  grep -qx 'last: no-newline' "$CFG"
+  printf 'x: 1' > "$CFG"
+  run sh "$S" "$CFG"; [[ "$output" == *"updated"* ]]
 }
