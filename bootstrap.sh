@@ -182,7 +182,7 @@ extend_root() {
 }
 
 firewall() {
-  if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
+  if command -v ufw >/dev/null && grep -q '^Status: active' < <(ufw status); then
     log "ufw is active - opening ports"
     ufw allow 22/tcp comment 'SSH' >/dev/null
     ufw allow 8123/tcp comment 'Home Assistant' >/dev/null
