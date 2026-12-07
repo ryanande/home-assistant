@@ -154,7 +154,7 @@ if any, is never touched; Home Assistant now ignores that too, so delete it by h
 
 - **Companion app**: server address `https://ha.rv.buzzuti.com` (fallback
   `http://notlost.lan:8123`).
-- One-pager for Jenn and guests: [docs/using-home-assistant.md](docs/using-home-assistant.md).
+- One-pager for the household and guests: [docs/using-home-assistant.md](docs/using-home-assistant.md).
 - Needs the Traefik `IngressRoute` CRD (`traefik.io/v1alpha1`, bundled with K3s's Traefik).
 - Tests: `bats tests` (stubs only; run in CI). Run `tests/remove-proxy-block.bats` with BusyBox
   `sh` first on `PATH` to check the script against the HA image's shell.

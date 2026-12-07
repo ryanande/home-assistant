@@ -8,8 +8,8 @@ Home Assistant runs on the little computer in the RV. It only works while you ar
 Wi-Fi. Nothing here is reachable from the internet.
 
 > Setup note: Home Assistant has not been set up yet (the first-run "Welcome" screen is what you
-> will see). That is expected: whoever looks after the system finishes it now that the CAN adapter has arrived. Until then
-> there is nothing to log in to.
+> will see). That is expected: whoever looks after the system finishes it now that the CAN
+> adapter has arrived. Until then there is nothing to log in to.
 
 ## On a phone, tablet or computer (browser)
 

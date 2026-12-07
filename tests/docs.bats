@@ -35,7 +35,7 @@ section() {
   grep -qiF 'tell whoever looks after the system' <<<"$s"
 }
 
-@test "guide: level line, role wording, and the Home Assistant guide name" {
+@test "guide: level line, and role wording" {
   [ "$(sed -n 3p "$GUIDE")" = "> **Level:** Overview" ]
   grep -qF 'tell whoever looks after the system' "$GUIDE"
   grep -qF 'For the household and guests' "$GUIDE"
@@ -43,4 +43,8 @@ section() {
 
 @test "README: level line right after the title" {
   [ "$(sed -n 3p "${BATS_TEST_DIRNAME}/../README.md")" = "> **Level:** How it's built" ]
+}
+
+@test "README: links the guide with household wording" {
+  grep -qF 'One-pager for the household and guests: [docs/using-home-assistant.md](docs/using-home-assistant.md)' "${BATS_TEST_DIRNAME}/../README.md"
 }
