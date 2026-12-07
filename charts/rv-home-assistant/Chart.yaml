@@ -7,7 +7,9 @@ description: >-
 type: application
 # Bump on every change; chart-releaser only publishes new versions.
 version: 0.3.0
-appVersion: "stable"
+# Follows the Home Assistant image tag in values.yaml; Renovate bumps both in one PR.
+# renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
+appVersion: "2026.10.4"
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/ryanande/home-assistant
 icon: https://brands.home-assistant.io/homeassistant/icon.png

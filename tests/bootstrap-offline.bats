@@ -138,7 +138,7 @@ strict() {
   cmp "$B/charts/argo-cd-10.9.6.tgz" "$ROOT/var/lib/rancher/k3s/server/static/charts/argo-cd-10.9.6.tgz"
   [ "$(stat -c %a "$ROOT/var/lib/rancher/k3s/server/static/charts/argo-cd-10.9.6.tgz")" = 644 ]
   # Everything else in the HelmChart is the repo file, line for line.
-  diff <(grep -Ev '^  (repo|chart|version):' "$REPO/gitops/argocd/argocd-install.yaml") \
+  diff <(grep -Ev '^  (repo|chart|version):|^  # renovate:' "$REPO/gitops/argocd/argocd-install.yaml") \
        <(grep -Ev '^  chart:' "$M/argocd.yaml")
 }
 

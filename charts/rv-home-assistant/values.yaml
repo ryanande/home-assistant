@@ -30,6 +30,7 @@ librecoach:
   enabled: true
   # One version for both vehicle_bridge and the Node-RED flows: both are taken
   # from ghcr.io/backroads4me/<arch>-librecoach:<version>. Upgrade = bump this.
+  # renovate: datasource=docker depName=ghcr.io/backroads4me/amd64-librecoach
   version: "1.7.2"
   arch: amd64               # amd64 (mini PC) or aarch64
   pullPolicy: IfNotPresent
@@ -101,7 +102,7 @@ librecoach:
   supervisorShim:
     image:
       repository: nginxinc/nginx-unprivileged
-      tag: "1.29-alpine"
+      tag: "1.29.8-alpine"
       pullPolicy: IfNotPresent
     resources:
       requests:
@@ -111,7 +112,7 @@ librecoach:
         memory: 64Mi
 
   # Used for the retained config-toggle publisher (needs mosquitto_pub).
-  mqttClientImage: eclipse-mosquitto:2
+  mqttClientImage: eclipse-mosquitto:2.1.2-alpine
 
 # -----------------------------------------------------------------------------
 # Home Assistant Core
@@ -120,8 +121,8 @@ homeAssistant:
   enabled: true
   image:
     repository: ghcr.io/home-assistant/home-assistant
-    # "stable" floats; pin to e.g. "2026.9.3" for reproducible rollouts.
-    tag: stable
+    # Exact version; Renovate (run from notlost-meta) proposes updates and bumps Chart.yaml appVersion with it.
+    tag: "2026.10.4"
     pullPolicy: IfNotPresent
 
   # PVC mounted at /config (configuration.yaml, .storage, database).
@@ -170,8 +171,8 @@ mosquitto:
   enabled: true
   image:
     repository: eclipse-mosquitto
-    # Major-version pin; "latest" also works but can jump majors unannounced.
-    tag: "2"
+    # Exact version; Renovate proposes updates. ("2" and "latest" float.)
+    tag: "2.1.2-alpine"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
