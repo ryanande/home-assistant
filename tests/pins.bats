@@ -5,10 +5,16 @@
 
 ROOT="${BATS_TEST_DIRNAME}/.."
 VALUES="${ROOT}/charts/rv-home-assistant/values.yaml"
+ALL_VALUES=(${ROOT}/charts/rv-home-assistant/values.yaml ${ROOT}/charts/rv-home-assistant/charts/*/values.yaml)
 ANNOTATED=(bootstrap.sh charts/rv-home-assistant/Chart.yaml charts/rv-home-assistant/values.yaml gitops/argocd/apps/rv-home-assistant.yaml gitops/argocd/argocd-install.yaml)
 
 @test "pins: chart images use exact versions (no floating tags)" {
-  run grep -nE '^\s*tag:\s*"?(stable|latest|[0-9]+|[0-9]+\.[0-9]+)(-alpine)?"?\s*(#.*)?$' "$VALUES"
+  run grep -nE '^\s*tag:\s*"?(stable|latest|[0-9]+|[0-9]+\.[0-9]+)(-alpine)?"?\s*(#.*)?$' "${ALL_VALUES[@]}"
+  [ "$status" -eq 1 ]
+}
+
+@test "pins: single-string image values (repo:tag) use exact versions" {
+  run grep -nE '^\s*[A-Za-z]+Image:\s*"?[a-z0-9./_-]+:(stable|latest|[0-9]+|[0-9]+\.[0-9]+)(-alpine)?"?\s*(#.*)?$' "${ALL_VALUES[@]}"
   [ "$status" -eq 1 ]
 }
 

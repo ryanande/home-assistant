@@ -112,7 +112,7 @@ librecoach:
         memory: 64Mi
 
   # Used for the retained config-toggle publisher (needs mosquitto_pub).
-  mqttClientImage: eclipse-mosquitto:2
+  mqttClientImage: eclipse-mosquitto:2.1.2-alpine
 
 # -----------------------------------------------------------------------------
 # Home Assistant Core

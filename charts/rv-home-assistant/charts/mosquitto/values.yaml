@@ -2,7 +2,7 @@
 # under the `mosquitto:` key.
 image:
   repository: eclipse-mosquitto
-  tag: "2"
+  tag: "2.1.2-alpine"
   pullPolicy: IfNotPresent
 service:
   type: ClusterIP
