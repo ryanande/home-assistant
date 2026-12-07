@@ -23,7 +23,7 @@
 # Settings (environment variables, e.g. `sudo HOST_TIMEZONE=America/Denver ./bootstrap.sh`):
 #   HOST_TIMEZONE  host clock timezone                 (default America/Chicago)
 #   K3S_CHANNEL    K3s release channel                 (default stable)
-#   K3S_VERSION    exact K3s version (default: the pin below; empty = latest on channel)
+#   K3S_VERSION    exact K3s version (unset: the pin below; set but empty: latest on K3S_CHANNEL)
 #   EXTEND_ROOT    grow the root volume: yes|no        (default yes)
 #   WAIT_TIMEOUT   seconds allowed per wait step       (default 900)
 #   GITOPS_REVISION  git branch/tag Argo CD deploys    (default main). Anything
@@ -44,7 +44,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST_TIMEZONE="${HOST_TIMEZONE:-America/Chicago}"
 K3S_CHANNEL="${K3S_CHANNEL:-stable}"
 # renovate: datasource=github-releases depName=k3s-io/k3s versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)\+k3s(?<build>\d+)$
-K3S_VERSION="${K3S_VERSION:-v1.36.5+k3s1}"
+K3S_VERSION="${K3S_VERSION-v1.36.5+k3s1}"
 EXTEND_ROOT="${EXTEND_ROOT:-yes}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 GITOPS_REVISION="${GITOPS_REVISION:-main}"

@@ -24,8 +24,13 @@ ANNOTATED=(bootstrap.sh charts/rv-home-assistant/Chart.yaml charts/rv-home-assis
   grep -qx "appVersion: \"${tag}\"" "${ROOT}/charts/rv-home-assistant/Chart.yaml"
 }
 
-@test "pins: K3S_VERSION defaults to an exact version" {
-  grep -qE '^K3S_VERSION="\$\{K3S_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+\}"$' "${ROOT}/bootstrap.sh"
+@test "pins: K3S_VERSION defaults to an exact version, and an explicit empty value keeps the channel" {
+  line=$(grep -E '^K3S_VERSION=' "${ROOT}/bootstrap.sh")
+  [[ "$line" =~ ^K3S_VERSION=\"\$\{K3S_VERSION-v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+\}\"$ ]]
+  pin=$(K3S_VERSION= bash -c "$line; printf %s \"\$K3S_VERSION\"")
+  [ -z "$pin" ]
+  pin=$(unset K3S_VERSION; bash -c "$line; printf %s \"\$K3S_VERSION\"")
+  [ -n "$pin" ]
 }
 
 @test "pins: every renovate annotation is followed by a value line" {
