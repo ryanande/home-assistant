@@ -31,6 +31,7 @@ spec:
         homeAssistant:
           storageSize: 10Gi
         librecoach:
+          # renovate: datasource=docker depName=ghcr.io/backroads4me/amd64-librecoach
           version: "1.7.2"
           options:
             victron_enabled: true

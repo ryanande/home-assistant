@@ -23,7 +23,7 @@
 # Settings (environment variables, e.g. `sudo HOST_TIMEZONE=America/Denver ./bootstrap.sh`):
 #   HOST_TIMEZONE  host clock timezone                 (default America/Chicago)
 #   K3S_CHANNEL    K3s release channel                 (default stable)
-#   K3S_VERSION    exact K3s version, e.g. v1.34.1+k3s1 (default: latest on channel)
+#   K3S_VERSION    exact K3s version (default: the pin below; empty = latest on channel)
 #   EXTEND_ROOT    grow the root volume: yes|no        (default yes)
 #   WAIT_TIMEOUT   seconds allowed per wait step       (default 900)
 #   GITOPS_REVISION  git branch/tag Argo CD deploys    (default main). Anything
@@ -43,7 +43,8 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 HOST_TIMEZONE="${HOST_TIMEZONE:-America/Chicago}"
 K3S_CHANNEL="${K3S_CHANNEL:-stable}"
-K3S_VERSION="${K3S_VERSION:-}"
+# renovate: datasource=github-releases depName=k3s-io/k3s versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)\+k3s(?<build>\d+)$
+K3S_VERSION="${K3S_VERSION:-v1.36.5+k3s1}"
 EXTEND_ROOT="${EXTEND_ROOT:-yes}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 GITOPS_REVISION="${GITOPS_REVISION:-main}"
@@ -245,7 +246,8 @@ install_k3s_airgap() {
 
 # Writes the K3s HelmChart that installs Argo CD. Offline, the chart comes from
 # the bundle via K3s's air-gap pattern: the .tgz goes in server/static/charts/
-# and the HelmChart points at it on the K3s API (no repo:, no version:).
+# and the HelmChart points at it on the K3s API (no repo:, no version:, and no
+# Renovate comment for the version).
 # (Not chartContent: K3s's deploy controller keeps the applied object in an
 # annotation, and a ~200 KB chart would exceed the 256 KiB annotation limit.)
 install_argocd_manifest_only() {
@@ -261,7 +263,7 @@ install_argocd_manifest_only() {
   tmp=$(mktemp)
   while IFS= read -r line || [[ -n $line ]]; do
     case $line in
-      '  repo:'* | '  version:'*) ;;
+      '  repo:'* | '  version:'* | '  # renovate:'*) ;;
       '  chart:'*) printf '  chart: https://%%{KUBERNETES_API}%%/static/charts/%s\n' "$name" ;;
       *) printf '%s\n' "$line" ;;
     esac
