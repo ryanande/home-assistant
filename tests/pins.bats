@@ -5,7 +5,7 @@
 
 ROOT="${BATS_TEST_DIRNAME}/.."
 VALUES="${ROOT}/charts/rv-home-assistant/values.yaml"
-ANNOTATED=(bootstrap.sh charts/rv-home-assistant/values.yaml gitops/argocd/apps/rv-home-assistant.yaml gitops/argocd/argocd-install.yaml)
+ANNOTATED=(bootstrap.sh charts/rv-home-assistant/Chart.yaml charts/rv-home-assistant/values.yaml gitops/argocd/apps/rv-home-assistant.yaml gitops/argocd/argocd-install.yaml)
 
 @test "pins: chart images use exact versions (no floating tags)" {
   run grep -nE '^\s*tag:\s*"?(stable|latest|[0-9]+|[0-9]+\.[0-9]+)(-alpine)?"?\s*(#.*)?$' "$VALUES"
@@ -29,11 +29,11 @@ ANNOTATED=(bootstrap.sh charts/rv-home-assistant/values.yaml gitops/argocd/apps/
   done
 }
 
-@test "pins: the four custom pins are annotated (LibreCoach x2, Argo CD chart, K3s)" {
+@test "pins: the five custom pins are annotated (LibreCoach x2, Argo CD chart, K3s, HA appVersion)" {
   n=0
   for f in "${ANNOTATED[@]}"; do
     c=$(grep -c '# renovate: datasource=' "${ROOT}/${f}" || true)
     n=$((n + c))
   done
-  [ "$n" -eq 4 ]
+  [ "$n" -eq 5 ]
 }
