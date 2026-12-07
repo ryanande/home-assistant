@@ -1,12 +1,14 @@
 # Using Home Assistant in the RV
 
-For Jenn and guests. You do not need a terminal for any of this.
+> **Level:** Overview
+
+For the household and guests. You do not need a terminal for any of this.
 
 Home Assistant runs on the little computer in the RV. It only works while you are on the RV's
 Wi-Fi. Nothing here is reachable from the internet.
 
 > Setup note: Home Assistant has not been set up yet (the first-run "Welcome" screen is what you
-> will see). That is expected: Ryan finishes it now that the CAN adapter has arrived. Until then
+> will see). That is expected: whoever looks after the system finishes it now that the CAN adapter has arrived. Until then
 > there is nothing to log in to.
 
 ## On a phone, tablet or computer (browser)
@@ -43,13 +45,13 @@ Try these in order, and stop when one works.
      only: Settings, Wi-Fi, the (i) next to the RV network, turn off "Limit IP Address Tracking").
    - Android: Settings, search for "Private DNS", set it to Off or Automatic.
    Then try **https://ha.rv.buzzuti.com** again. Or just keep using the fallback address.
-4. Still nothing: tell Ryan what you typed and what you saw on the screen.
+4. Still nothing: tell whoever looks after the system what you typed and what you saw on the screen.
 
 ## If the app stops connecting
 
 If the app says it can't connect, but **http://notlost.lan:8123** opens Home Assistant in your
-browser (for example, Ryan has said the certificate ran out), point the app at that address
-until Ryan says it is fixed. The menu names below differ a little between iPhone and Android and
+browser (for example, you have been told the certificate ran out), point the app at that address
+until you are told it is fixed. The menu names below differ a little between iPhone and Android and
 between app versions; look for the closest match.
 
 1. In the app, open **Settings** (in the menu at the side; if the app only shows an error
@@ -64,16 +66,16 @@ between app versions; look for the closest match.
 Can't find that setting? Don't remove the server from the app to add it again: Home Assistant
 would treat the phone as a new device, and any automation that sends notifications to this phone
 can quietly stop working. Use Home Assistant in the phone's browser at the address from step 4
-for now, and tell Ryan: he can change the app's address with you, or re-add it and fix those
+for now, and tell whoever looks after the system: they can change the app's address with you, or re-add it and fix those
 automations.
 
-**Changing it back:** when Ryan says it is fixed, do the same steps and set the address
+**Changing it back:** when you are told it is fixed, do the same steps and set the address
 back to **https://ha.rv.buzzuti.com**.
 
 ## Good to know
 
 - A warning about the connection not being private on **https://ha.rv.buzzuti.com** is not
-  normal. Do not click past it; tell Ryan.
+  normal. Do not click past it; tell whoever looks after the system.
 - The fallback address **http://notlost.lan:8123** keeps working when the nicer name does not,
   as long as you are on the RV Wi-Fi. If a phone has Private DNS or Private Relay turned on (see
   step 3 above), it may not find `notlost.lan` either: then use **http://192.168.50.87:8123**,

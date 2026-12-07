@@ -32,5 +32,15 @@ section() {
   [ "$status" -ne 0 ]
   grep -qiF "Don't remove the server" <<<"$s"
   grep -qiF 'notifications' <<<"$s"
-  grep -qiF 'tell Ryan' <<<"$s"
+  grep -qiF 'tell whoever looks after the system' <<<"$s"
+}
+
+@test "guide: level line, role wording, and the Home Assistant guide name" {
+  [ "$(sed -n 3p "$GUIDE")" = "> **Level:** Overview" ]
+  grep -qF 'tell whoever looks after the system' "$GUIDE"
+  grep -qF 'For the household and guests' "$GUIDE"
+}
+
+@test "README: level line right after the title" {
+  [ "$(sed -n 3p "${BATS_TEST_DIRNAME}/../README.md")" = "> **Level:** How it's built" ]
 }

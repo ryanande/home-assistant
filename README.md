@@ -1,5 +1,7 @@
 # home-assistant — RV-C lab on K3s
 
+> **Level:** How it's built
+
 Umbrella Helm chart (`charts/rv-home-assistant`) deploying Mosquitto, Home Assistant Core
 and [LibreCoach](https://librecoach.com) (RV-C decoding) on a single-node K3s host with a
 SocketCAN adapter on `can0` (RV-C, 250 kbit/s). Deployed by Argo CD straight from `main`.
