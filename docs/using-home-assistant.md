@@ -7,9 +7,9 @@ For the household and guests. You do not need a terminal for any of this.
 Home Assistant runs on the little computer in the RV. It only works while you are on the RV's
 Wi-Fi. Nothing here is reachable from the internet.
 
-> Setup note: Home Assistant has not been set up yet (the first-run "Welcome" screen is what you
-> will see). That is expected: whoever looks after the system finishes it now that the CAN
-> adapter has arrived. Until then there is nothing to log in to.
+> Setup note: if the page shows a "Welcome" screen instead of a login, setup is not finished. Don't go
+> through it. Tell whoever looks after the system, who will finish it. Until then there is nothing to log
+> in to.
 
 ## On a phone, tablet or computer (browser)
 
