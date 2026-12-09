@@ -405,8 +405,12 @@ summary() {
   can=$(ip -details link show can0 2>/dev/null | grep -oE 'state [A-Z-]+|bitrate [0-9]+' | tr '\n' ' ' || true)
   bridge=$(kubectl -n rv-lab get pods -l app.kubernetes.io/component=vehicle-bridge --no-headers \
             2>/dev/null | awk '{print $3 " (restarts: " $4 ")"}' || true)
-  canstatus=$(kubectl -n rv-lab exec deploy/rv-home-assistant-mosquitto -- \
-            mosquitto_sub -t can/status -C 1 -W 5 2>/dev/null || true)
+  # Mosquitto refuses anonymous clients: log in as librecoach with an options
+  # file on stdin, so the password is never on a command line.
+  canstatus=$( { printf -- '-u librecoach\n-P %s\n' \
+                   "$(kubectl -n rv-lab get secret rv-mqtt -o jsonpath='{.data.librecoach-password}' | base64 -d)"; } |
+            kubectl -n rv-lab exec -i deploy/rv-home-assistant-mosquitto -- \
+            mosquitto_sub -o /dev/stdin -t can/status -C 1 -W 5 2>/dev/null || true)
 
   log "Done"
   cat <<EOF

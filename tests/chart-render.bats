@@ -176,3 +176,20 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
   [[ "$names" == *"mqtt-login "*"publish-config "* ]]
   [[ "$names" == "librecoach-flows "* ]]
 }
+
+@test "MQTT clients in CI, NOTES and bootstrap log in through an options file on stdin" {
+  # every client call except CI's anonymous-refusal check reads its login from /dev/stdin
+  wf="$REPO/.github/workflows/test-stack.yaml"
+  [ "$(grep -E 'mosquitto_(sub|pub) ' "$wf" | grep -vc -- '-o /dev/stdin')" -eq 1 ]
+  grep -E 'mosquitto_sub ' "$wf" | grep -v -- '-o /dev/stdin' | grep -q -- "-t '#' -C 1 -W 5 2>&1"
+  grep -q 'scripts/set-mqtt-passwords.sh' "$wf"
+  grep -q 'add-mask' "$wf"
+  notes="$(helm install --dry-run=client rv "$CHART" -n rv-lab)"
+  notes="${notes#*NOTES:}"
+  [ "$(grep -cE 'mosquitto_sub ' <<<"$notes")" -eq 2 ]
+  [ "$(grep -E 'mosquitto_sub ' <<<"$notes" | grep -vc -- '-o /dev/stdin')" -eq 0 ]
+  [ "$(grep -E 'mosquitto_sub ' "$REPO/bootstrap.sh" | grep -vc -- '-o /dev/stdin')" -eq 0 ]
+  # no -P <password> on any command line
+  if grep -qE 'mosquitto_(sub|pub) .*-P ' "$wf" "$REPO/bootstrap.sh"; then false; fi
+  if grep -qE 'mosquitto_(sub|pub) .*-P ' <<<"$notes"; then false; fi
+}
