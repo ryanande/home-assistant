@@ -90,12 +90,26 @@ After `--adopt`, `argocd.yaml` in K3s's manifests keeps its offline (static char
 next Argo CD version bump copies the repo file again.
 
 Firewall and LAN-only Services: `firewall` opens SSH, 8123 and 8443 to the LAN subnet only
-(`LAN_CIDR`, else the default route's subnet), then removes the old any-source rules. Home
-Assistant's LoadBalancer takes the same range from the chart value `lanCidr` and allocates no
+(`LAN_CIDR`, else the subnet of a wired interface, never Wi-Fi; none known: it warns and changes
+nothing), then removes the old any-source rules, each only while `ufw status` lists its LAN rule.
+Home Assistant's LoadBalancer takes the same range from the chart value `lanCidr` and allocates no
 NodePort. Argo CD's install file (`gitops/argocd/argocd-install.yaml`, `server.service.loadBalancerSourceRanges`)
 is **not synced by Argo CD**: copy it again to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` to apply a
-change. The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, so on a running node patch it once:
-`kubectl -n argocd patch svc argocd-server --type merge -p '{"spec":{"allocateLoadBalancerNodePorts":false}}'`.
+change.
+
+The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, and Kubernetes does not release
+NodePorts that are already allocated when it turns false: the `nodePort` fields must be removed.
+One time, after the sync (a "not found" / "does not exist" error on a rerun means already released;
+these are safe only with `externalTrafficPolicy: Cluster`, the default):
+
+```bash
+kubectl -n argocd patch svc argocd-server --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"},{"op":"remove","path":"/spec/ports/1/nodePort"}]'
+kubectl -n rv-lab patch svc rv-rv-home-assistant-home-assistant --type json -p '[{"op":"remove","path":"/spec/ports/0/nodePort"}]'
+kubectl get svc -A -o wide   # no 3xxxx NodePort left on either
+```
+
+(Home Assistant's chart renders `allocateLoadBalancerNodePorts: false` itself; the Service name is
+`<release>-rv-home-assistant-home-assistant`, shown for release `rv`.)
 
 Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
 

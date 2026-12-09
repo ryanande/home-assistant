@@ -10,7 +10,7 @@
 #   1. preflight checks (root, x86_64, Ubuntu 24.04 or 26.04, internet)
 #   2. base packages, host timezone, inotify limits
 #   3. grows the LVM root volume into the unused disk (Ubuntu only uses 100 GiB)
-#   4. if ufw is active: SSH, 8123 and 8443 from the LAN only (LAN_CIDR, else the default route's subnet)
+#   4. if ufw is active: SSH, 8123 and 8443 from the LAN only (LAN_CIDR, else the wired subnet; none: unchanged)
 #   5. installs K3s and gives your login user kubectl access
 #   6. installs Argo CD and applies the root app, which deploys everything else
 #   7. waits for Home Assistant and prints URLs, the Argo CD password and status
@@ -25,7 +25,7 @@
 #   K3S_CHANNEL    K3s release channel                 (default stable)
 #   K3S_VERSION    exact K3s version (unset: the pin below; set but empty: latest on K3S_CHANNEL)
 #   EXTEND_ROOT    grow the root volume: yes|no        (default yes)
-#   LAN_CIDR       LAN subnet the firewall opens SSH/8123/8443 to  (default: the default route's subnet)
+#   LAN_CIDR       LAN subnet the firewall opens SSH/8123/8443 to  (default: the wired interface's subnet, never Wi-Fi)
 #   WAIT_TIMEOUT   seconds allowed per wait step       (default 900)
 #   GITOPS_REVISION  git branch/tag Argo CD deploys    (default main). Anything
 #                  else skips the root app and applies gitops/argocd/apps/*.yaml
@@ -183,39 +183,55 @@ extend_root() {
   info "/ is now $(df -h --output=size / | tail -1 | tr -d ' ')"
 }
 
-# The subnet of the default route's interface (192.168.50.87/24 -> 192.168.50.0/24); empty when unknown.
+# The IPv4 subnet of the first WIRED interface (en*/eth*, not wireless, not virtual) that has an
+# address: 192.168.50.87/24 -> 192.168.50.0/24. Never Wi-Fi (a campground uplink is not the LAN).
+# Prints nothing when there is none.
 lan_cidr() {
-  local dev addr ip len mask a b c d n
-  dev=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
-  [[ -n $dev ]] || return 0
-  addr=$(ip -4 -o addr show dev "$dev" 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="inet"){print $(i+1); exit}}')
-  [[ $addr =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/([0-9]+)$ ]] || return 0
-  a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]} len=${BASH_REMATCH[5]}
-  ((len >= 1 && len <= 30)) || return 0
-  ip=$(((a << 24) | (b << 16) | (c << 8) | d))
-  mask=$(((0xFFFFFFFF << (32 - len)) & 0xFFFFFFFF))
-  n=$((ip & mask))
-  echo "$(((n >> 24) & 255)).$(((n >> 16) & 255)).$(((n >> 8) & 255)).$((n & 255))/$len"
+  local d dev addr len a b c e ip mask n
+  for d in "$ROOT"/sys/class/net/*; do
+    dev=${d##*/}
+    [[ $dev == en* || $dev == eth* ]] || continue
+    [[ -e $d/wireless || -e $d/phy80211 ]] && continue
+    addr=$(ip -4 -o addr show dev "$dev" 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="inet"){print $(i+1); exit}}')
+    [[ $addr =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/([0-9]+)$ ]] || continue
+    a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} e=${BASH_REMATCH[4]} len=${BASH_REMATCH[5]}
+    ((len >= 1 && len <= 30)) || continue
+    ip=$(((a << 24) | (b << 16) | (c << 8) | e))
+    mask=$(((0xFFFFFFFF << (32 - len)) & 0xFFFFFFFF))
+    n=$((ip & mask))
+    echo "$(((n >> 24) & 255)).$(((n >> 16) & 255)).$(((n >> 8) & 255)).$((n & 255))/$len"
+    return 0
+  done
 }
 
 # SSH, Home Assistant (8123) and Argo CD (8443) answer the LAN only. LAN_CIDR comes from the
-# environment (notlost-libre passes it), else the default route's subnet. With neither: warn,
-# add no app rules and delete nothing (never end with no SSH rule while ufw is active).
+# environment (notlost-libre passes it), else the wired interface's subnet. With neither: warn,
+# add no app rules and delete nothing (never end with no SSH rule while ufw is active). An
+# any-source rule is deleted only while `ufw status` lists the LAN rule for the same port.
 firewall() {
   command -v ufw >/dev/null && grep -q '^Status: active' < <(ufw status) || return 0
-  local lan=${LAN_CIDR:-}
+  local lan=${LAN_CIDR:-} p name st ok=1
   [[ -n $lan ]] || lan=$(lan_cidr)
   if [[ -z $lan ]]; then
-    warn "no LAN subnet known (LAN_CIDR unset, no default route): ufw app rules left as they are; rerun with LAN_CIDR=<cidr>"
+    warn "no wired IPv4 subnet (LAN_CIDR unset; no wired interface, link down, no address, or Wi-Fi only): ufw app rules left as they are. Once the LAN is up: sudo LAN_CIDR=<cidr> bash -c 'source bootstrap.sh && firewall'"
   else
     log "ufw is active - opening SSH, Home Assistant and Argo CD to $lan"
-    ufw allow from "$lan" to any port 22 proto tcp comment 'SSH' >/dev/null
-    ufw allow from "$lan" to any port 8123 proto tcp comment 'Home Assistant' >/dev/null
-    ufw allow from "$lan" to any port 8443 proto tcp comment 'Argo CD' >/dev/null
-    # Only now, with the LAN rules in place, drop the any-source rules an earlier run added
-    # (ufw deletes the IPv4 and IPv6 twins together).
-    local p
-    for p in 22 8123 8443; do ufw delete allow "$p/tcp" >/dev/null 2>&1 || true; done
+    for p in 22:SSH 8123:'Home Assistant' 8443:'Argo CD'; do
+      ufw allow from "$lan" to any port "${p%%:*}" proto tcp comment "${p#*:}" >/dev/null \
+        || { warn "ufw allow from $lan to port ${p%%:*} failed; any-source rules kept"; ok=0; }
+    done
+    if ((ok)); then
+      # Only now, with the LAN rules listed, drop the any-source rules an earlier run added
+      # (ufw deletes the IPv4 and IPv6 twins together).
+      st=$(ufw status 2>/dev/null || true)
+      for p in 22 8123 8443; do
+        grep -qE "^$p/tcp +ALLOW +${lan//./\\.}( +#.*)? *\$" <<<"$st" \
+          || { warn "ufw does not list $p/tcp from $lan; keeping $p/tcp from anywhere"; continue; }
+        grep -qE "^$p/tcp( \(v6\))? +ALLOW +Anywhere" <<<"$st" || continue
+        ufw delete allow "$p/tcp" >/dev/null </dev/null \
+          || warn "could not delete the any-source $p/tcp rule; remove it by hand (ufw status numbered)"
+      done
+    fi
   fi
   ufw allow from 10.42.0.0/16 comment 'K3s pods' >/dev/null
   ufw allow from 10.43.0.0/16 comment 'K3s services' >/dev/null

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Test stub for `ip`: default route and address come from STUB_IP_DEV / STUB_IP_ADDR (empty = none).
+# Test stub for `ip`: only STUB_IP_DEV has the address STUB_IP_ADDR (empty = none).
 case "$*" in
-  *"route show default"*) [[ -n ${STUB_IP_DEV:-} ]] && echo "default via 192.168.50.1 dev $STUB_IP_DEV proto dhcp metric 100" ;;
-  *"addr show dev"*) [[ -n ${STUB_IP_ADDR:-} ]] && echo "2: ${STUB_IP_DEV:-eth0}    inet $STUB_IP_ADDR brd 192.168.50.255 scope global ${STUB_IP_DEV:-eth0}\       valid_lft forever" ;;
+  *"addr show dev ${STUB_IP_DEV:-none}"*) [[ -n ${STUB_IP_ADDR:-} ]] && echo "2: ${STUB_IP_DEV}    inet $STUB_IP_ADDR brd 192.168.50.255 scope global ${STUB_IP_DEV}\       valid_lft forever" ;;
 esac
 exit 0

@@ -159,7 +159,7 @@ metadata:
 spec:
   type: {{ $h.service.type }}
   {{- if eq $h.service.type "LoadBalancer" }}
-  # Answer the LAN only, and no NodePort (which would bypass ufw).
+  # Answer the LAN only, and no NodePort (which would bypass ufw). Safe only with externalTrafficPolicy Cluster.
   allocateLoadBalancerNodePorts: false
   loadBalancerSourceRanges:
     - {{ required "lanCidr is required (the LAN subnet, e.g. 192.168.50.0/24)" .Values.lanCidr | quote }}

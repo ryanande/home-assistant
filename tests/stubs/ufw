@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Test stub: records calls; "status" reports active unless STUB_UFW_INACTIVE=1.
+# Test stub: records calls; "status" reports active unless STUB_UFW_INACTIVE=1 and then prints the
+# file STUB_UFW_LISTING, if set. STUB_UFW_FAIL_ALLOW=1 makes `ufw allow` fail.
 printf '%s\n' "ufw $*" >> "${STUB_LOG:?}"
 if [[ $1 == status ]]; then
   if [[ ${STUB_UFW_INACTIVE:-0} == 1 ]]; then echo "Status: inactive"; else echo "Status: active"; fi
+  [[ -n ${STUB_UFW_LISTING:-} ]] && cat "$STUB_UFW_LISTING"
 fi
+[[ $1 == allow && ${STUB_UFW_FAIL_ALLOW:-0} == 1 ]] && exit 1
 exit 0
