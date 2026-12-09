@@ -213,11 +213,11 @@ strict() {
 
 @test "sourced as notlost-libre's rebuild.sh firewall stage does, only the firewall step runs" {
   # a fresh shell, like rebuild.sh: bash -c 'source bootstrap.sh && firewall' with OFFLINE_BUNDLE set
-  run env PATH="$BATS_TEST_DIRNAME/stubs:$PATH" OFFLINE_BUNDLE="$B" STUB_LOG="$STUB_LOG" \
+  run env PATH="$BATS_TEST_DIRNAME/stubs:$PATH" OFFLINE_BUNDLE="$B" STUB_LOG="$STUB_LOG" LAN_CIDR=192.168.50.0/24 \
     bash -c 'source "$1" && firewall' _ "$REPO/bootstrap.sh"
   echo "$output"; [ "$status" -eq 0 ]
-  grep -qx 'ufw allow 8123/tcp comment Home Assistant' "$STUB_LOG"
-  grep -qx 'ufw allow 8443/tcp comment Argo CD' "$STUB_LOG"
+  grep -qx 'ufw allow from 192.168.50.0/24 to any port 8123 proto tcp comment Home Assistant' "$STUB_LOG"
+  grep -qx 'ufw allow from 192.168.50.0/24 to any port 8443 proto tcp comment Argo CD' "$STUB_LOG"
   grep -qx 'ufw allow from 10.42.0.0/16 comment K3s pods' "$STUB_LOG"
   # main did not run: no preflight, packages, K3s or kubectl
   [[ "$output" != *Preflight* ]]

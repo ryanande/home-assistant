@@ -247,3 +247,26 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$out" != *"node-red"* ]]
   [[ "$out" != *"supervisor-shim"* ]]
 }
+
+@test "HA LoadBalancer sets allocateLoadBalancerNodePorts: false" {
+  out="$(render --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"allocateLoadBalancerNodePorts: false"* ]]
+}
+
+@test "HA LoadBalancer has lanCidr as its source range" {
+  out="$(render --set lanCidr=10.9.8.0/24 --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"loadBalancerSourceRanges:"* ]]
+  [[ "$out" == *"- \"10.9.8.0/24\""* ]]
+  [[ "$(render --show-only templates/home-assistant.yaml)" == *"- \"192.168.50.0/24\""* ]]
+}
+
+@test "render fails without lanCidr" {
+  run render --set lanCidr=null
+  [ "$status" -ne 0 ]
+  [[ "$output" == *lanCidr* ]]
+}
+
+@test "argocd-install sets the server source range" {
+  f="$REPO/gitops/argocd/argocd-install.yaml"
+  awk '/^    server:/{s=1} s' "$f" | grep -A1 'loadBalancerSourceRanges:' | grep -q '192.168.50.0/24'
+}

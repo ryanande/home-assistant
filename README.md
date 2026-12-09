@@ -89,6 +89,14 @@ Helm release records (`owner=helm` secrets) so Helm no longer claims the resourc
 After `--adopt`, `argocd.yaml` in K3s's manifests keeps its offline (static chart) form until the
 next Argo CD version bump copies the repo file again.
 
+Firewall and LAN-only Services: `firewall` opens SSH, 8123 and 8443 to the LAN subnet only
+(`LAN_CIDR`, else the default route's subnet), then removes the old any-source rules. Home
+Assistant's LoadBalancer takes the same range from the chart value `lanCidr` and allocates no
+NodePort. Argo CD's install file (`gitops/argocd/argocd-install.yaml`, `server.service.loadBalancerSourceRanges`)
+is **not synced by Argo CD**: copy it again to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` to apply a
+change. The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, so on a running node patch it once:
+`kubectl -n argocd patch svc argocd-server --type merge -p '{"spec":{"allocateLoadBalancerNodePorts":false}}'`.
+
 Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
 
 ## LibreCoach without the Supervisor
