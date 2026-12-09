@@ -223,3 +223,19 @@ strict() {
   [[ "$output" != *Preflight* ]]
   run ! grep -qE '^(apt-get|curl|k3s|kubectl|helm|systemctl|timedatectl) ' "$STUB_LOG"
 }
+
+@test "deploy makes the MQTT logins before the apps start" {
+  OFFLINE_BUNDLE="$B" run strict deploy_apps
+  [ "$status" -eq 0 ]
+  secret=$(grep -n 'get secret rv-mqtt' "$STUB_LOG" | head -1 | cut -d: -f1)
+  helm=$(grep -n '^helm upgrade --install' "$STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$secret" ] && [ -n "$helm" ]
+  [ "$secret" -lt "$helm" ]
+  : > "$STUB_LOG"
+  run strict deploy_apps
+  [ "$status" -eq 0 ]
+  secret=$(grep -n 'get secret rv-mqtt' "$STUB_LOG" | head -1 | cut -d: -f1)
+  root=$(grep -n 'apply -f .*root-app.yaml' "$STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$secret" ] && [ -n "$root" ]
+  [ "$secret" -lt "$root" ]
+}

@@ -23,6 +23,6 @@ case $args in
       *homeassistant-password*) printf '%s' "${STUB_HA_PW:-}" ;;
       *librecoach-password*) printf '%s' "${STUB_LC_PW:-}" ;;
     esac ;;
-  *" apply "*) cat > "${STUB_APPLY:-/dev/null}" ;;
+  *" apply "*" -f - "*) cat > "${STUB_APPLY:-/dev/null}" ;;   # manifest on stdin
   *) : ;;
 esac

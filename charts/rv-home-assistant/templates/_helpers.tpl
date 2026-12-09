@@ -42,9 +42,14 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "ghcr.io/backroads4me/%s-librecoach:%s" .Values.librecoach.arch .Values.librecoach.version -}}
 {{- end -}}
 
-{{/* /data/options.json exactly as the add-on would receive it. */}}
+{{/* /data/options.json as the add-on would receive it, except mqtt_pass: a
+     placeholder the mqtt-login init container replaces from Secret rv-mqtt. */}}
 {{- define "rvha.librecoachOptions" -}}
+{{- if hasKey .Values.librecoach.options "mqtt_pass" -}}
+{{- fail (printf "librecoach.options.mqtt_pass must not be set: the password comes from Secret %s (scripts/set-mqtt-passwords.sh)" .Values.mosquitto.auth.secret) -}}
+{{- end -}}
 {{- $opts := deepCopy .Values.librecoach.options -}}
+{{- $_ := set $opts "mqtt_pass" "@MQTT_PASS@" -}}
 {{- $_ := set $opts "can_interface" .Values.canBus.interfaceName -}}
 {{- $_ := set $opts "prevent_flow_updates" .Values.librecoach.nodeRed.preventFlowUpdates -}}
 {{- toPrettyJson $opts -}}
@@ -58,6 +63,78 @@ app.kubernetes.io/component: {{ .component }}
       name: {{ .Values.librecoach.haTokenSecret }}
       key: token
       optional: true
+{{- end -}}
+
+{{/* LibreCoach's MQTT login. Pass a dict: (dict "ctx" $ "uid" <main container's uid>).
+     The init container writes the final options.json (and, for mosquitto_pub, a
+     client config file) into the in-memory mqtt-login volume; the Secret is
+     mounted only here. The password reaches sed through a script file, never argv. */}}
+{{- define "rvha.mqttLoginInit" -}}
+{{- $ctx := .ctx -}}
+{{- $secret := $ctx.Values.mosquitto.auth.secret -}}
+{{- $key := printf "%s-password" $ctx.Values.librecoach.options.mqtt_user -}}
+- name: mqtt-login
+  image: {{ $ctx.Values.librecoach.mqttClientImage | quote }}
+  imagePullPolicy: IfNotPresent
+  command: ["/bin/sh", "-ec"]
+  args:
+    - |
+      umask 077
+      k=/run/rv-mqtt/{{ $key }}
+      if [ ! -s "$k" ]; then
+        echo "Secret {{ $secret }} has no key {{ $key }}: run scripts/set-mqtt-passwords.sh on the node" >&2
+        exit 1
+      fi
+      pw=$(cat "$k")
+      case "$pw" in
+        *[!0-9a-f]*) echo "{{ $key }} in Secret {{ $secret }} is not hex: run scripts/set-mqtt-passwords.sh --rotate" >&2; exit 1 ;;
+      esac
+      out=/run/librecoach
+      printf 's/@MQTT_PASS@/%s/\n' "$pw" > "$out/pass.sed"
+      sed -f "$out/pass.sed" /run/librecoach-options/options.json > "$out/options.json"
+      rm -f "$out/pass.sed"
+      if grep -q '@MQTT_PASS@' "$out/options.json"; then
+        echo "options.json still has the @MQTT_PASS@ placeholder" >&2; exit 1
+      fi
+      # mosquitto_pub/sub read default options from $XDG_CONFIG_HOME/mosquitto_pub.
+      printf -- '-u %s\n-P %s\n' {{ $ctx.Values.librecoach.options.mqtt_user | quote }} "$pw" > "$out/mosquitto_pub"
+      echo "MQTT login for {{ $ctx.Values.librecoach.options.mqtt_user }} written"
+  # No capabilities, even as uid 0 (the bridge): the Secret (0444) and ConfigMap (0644) files are
+  # world-readable and the emptyDir is 0777, so neither DAC_OVERRIDE nor CHOWN is needed.
+  securityContext:
+    runAsUser: {{ .uid }}
+    runAsGroup: {{ .uid }}
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  volumeMounts:
+    - name: rv-mqtt
+      mountPath: /run/rv-mqtt
+      readOnly: true
+    - name: librecoach-options
+      mountPath: /run/librecoach-options
+      readOnly: true
+    - name: mqtt-login
+      mountPath: /run/librecoach
+{{- end -}}
+
+{{/* Pod volumes for rvha.mqttLoginInit. */}}
+{{- define "rvha.mqttLoginVolumes" -}}
+# options.json with the password, in memory only.
+- name: mqtt-login
+  emptyDir:
+    medium: Memory
+    sizeLimit: 1Mi
+- name: librecoach-options
+  configMap:
+    name: {{ include "rvha.fullname" . }}-librecoach-options
+# Required (not optional): without it the pod waits, and the kubelet reports
+# 'secret "{{ .Values.mosquitto.auth.secret }}" not found'.
+- name: rv-mqtt
+  secret:
+    secretName: {{ .Values.mosquitto.auth.secret }}
+    defaultMode: 0444
 {{- end -}}
 
 {{/* nginx config for the Supervisor shim (see librecoach-shim.yaml). */}}

@@ -344,7 +344,16 @@ seed_node_red_modules() {
     --wait=false
 }
 
+# Mosquitto and LibreCoach's pods wait for Secret rv-mqtt (their MQTT logins).
+# Make it before the apps start; the script keeps an existing Secret, so a
+# rerun (or an offline rebuild of a node that already has it) changes nothing.
+mqtt_logins() {
+  kubectl create namespace rv-lab --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  "$REPO_DIR/scripts/set-mqtt-passwords.sh"
+}
+
 deploy_apps() {
+  mqtt_logins
   if [[ -n $OFFLINE_BUNDLE ]]; then
     log "Deploying apps with Helm from this clone (offline bundle; Argo CD takes over after --adopt)"
     helm_install_offline
@@ -413,6 +422,8 @@ summary() {
       1. Home Assistant: create your account, then Settings -> Devices & Services
          -> Add Integration -> MQTT
          broker: rv-home-assistant-mosquitto.rv-lab.svc.cluster.local   port: 1883
+         user: homeassistant   password (read it on the node):
+         kubectl -n rv-lab get secret rv-mqtt -o jsonpath='{.data.homeassistant-password}' | base64 -d
       2. LibreCoach: in Home Assistant, your profile -> Security -> Long-lived
          access tokens -> Create token, then:  ./scripts/set-ha-token.sh
       3. Argo CD: change the admin password (User Info), then

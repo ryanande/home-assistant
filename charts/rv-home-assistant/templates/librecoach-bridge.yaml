@@ -38,6 +38,9 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: 15
+      initContainers:
+        # options.json with the MQTT password from Secret rv-mqtt.
+        {{- include "rvha.mqttLoginInit" (dict "ctx" $ "uid" 0) | nindent 8 }}
       containers:
         - name: vehicle-bridge
           image: {{ include "rvha.librecoachImage" . | quote }}
@@ -56,7 +59,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: options
+            - name: mqtt-login
               mountPath: /data/options.json
               subPath: options.json
               readOnly: true
@@ -65,7 +68,5 @@ spec:
       volumes:
         - name: data
           emptyDir: {}
-        - name: options
-          configMap:
-            name: {{ include "rvha.fullname" . }}-librecoach-options
+        {{- include "rvha.mqttLoginVolumes" . | nindent 8 }}
 {{- end }}
