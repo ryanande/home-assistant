@@ -99,11 +99,15 @@ app.kubernetes.io/component: {{ .component }}
       # mosquitto_pub/sub read default options from $XDG_CONFIG_HOME/mosquitto_pub.
       printf -- '-u %s\n-P %s\n' {{ $ctx.Values.librecoach.options.mqtt_user | quote }} "$pw" > "$out/mosquitto_pub"
       echo "MQTT login for {{ $ctx.Values.librecoach.options.mqtt_user }} written"
+  # No capabilities, even as uid 0 (the bridge): the Secret (0444) and ConfigMap (0644) files are
+  # world-readable and the emptyDir is 0777, so neither DAC_OVERRIDE nor CHOWN is needed.
   securityContext:
     runAsUser: {{ .uid }}
     runAsGroup: {{ .uid }}
     allowPrivilegeEscalation: false
     readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
   volumeMounts:
     - name: rv-mqtt
       mountPath: /run/rv-mqtt

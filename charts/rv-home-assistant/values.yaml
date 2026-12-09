@@ -222,6 +222,7 @@ networkPolicy:
   # Host-network traffic: the vehicle bridge runs on the host network and
   # connects from the node's address (observed 2026-12-09: 192.168.50.87 ->
   # the core-mosquitto ClusterIP). Set to the node's LAN address as /32.
+  # Change it if the node's address changes, or the bridge loses MQTT (silently).
   nodeCidr: 192.168.50.87/32
   # After the Service's DNAT, host-network traffic and kubelet probes reach the
   # pods from the cni0 bridge address (observed 2026-12-09: Mosquitto logs show

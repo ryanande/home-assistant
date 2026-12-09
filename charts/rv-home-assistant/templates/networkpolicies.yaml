@@ -2,7 +2,7 @@
 {{- $np := .Values.networkPolicy }}
 {{- $lc := .Values.librecoach.enabled }}
 {{- if .Values.mosquitto.enabled }}
-# Defence in depth: the Mosquitto login is the real control. Only these may open 1883.
+# Defence in depth: the Mosquitto login is the real control. Only these may open the MQTT port.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -36,8 +36,9 @@ spec:
         - ipBlock:
             cidr: {{ $np.cniCidr }}
       ports:
+        # the subchart's container port name (its number is mosquitto.service.port)
         - protocol: TCP
-          port: 1883
+          port: mqtt
 ---
 {{- end }}
 {{- if .Values.homeAssistant.enabled }}
