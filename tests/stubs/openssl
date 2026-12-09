@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Test stub: `openssl rand -hex 24` returns a different 48-hex value per call.
+printf '%s\n' "openssl $*" >> "${STUB_LOG:?}"
+[[ $1 == rand && $2 == -hex && $3 == 24 ]] || exit 2
+n=$(( $(cat "$STUB_LOG.openssl" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$STUB_LOG.openssl"
+printf 'abcdef%042x\n' "$n"

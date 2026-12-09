@@ -14,5 +14,15 @@ case $args in
   *" get pvc "*"status.phase"*) printf 'Bound' ;;
   *" get pvc "*"volumeName"*) printf 'pvc-1234' ;;
   *" get pv pvc-1234 "*) printf '%s' "${STUB_PV_PATH:-}" ;;
+  # set-mqtt-passwords.sh: STUB_KUBECTL_FAIL=1 (cluster unreachable),
+  # STUB_HA_PW / STUB_LC_PW (values already in Secret rv-mqtt), STUB_APPLY=<file>
+  # (where an applied manifest on stdin is saved).
+  *" get secret rv-mqtt "*)
+    [[ ${STUB_KUBECTL_FAIL:-0} == 1 ]] && { echo "connection refused" >&2; exit 1; }
+    case $args in
+      *homeassistant-password*) printf '%s' "${STUB_HA_PW:-}" ;;
+      *librecoach-password*) printf '%s' "${STUB_LC_PW:-}" ;;
+    esac ;;
+  *" apply "*) cat > "${STUB_APPLY:-/dev/null}" ;;
   *) : ;;
 esac
