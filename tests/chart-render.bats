@@ -216,7 +216,7 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" != *"10.42.0.0/16"* ]]
 }
 
-@test "networkpolicies: home-assistant-ingress allows 8123 only from Traefik, ServiceLB, LibreCoach, node, cni0" {
+@test "networkpolicies: home-assistant-ingress allows 8123 only from Traefik, ServiceLB, LibreCoach, node, cni0, LAN" {
   doc="$(netpol_doc rv-rv-home-assistant-home-assistant-ingress "$(netpol)")"
   [ -n "$doc" ]
   [[ "$doc" == *"namespace: rv-lab"* ]]
@@ -232,7 +232,20 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" == *"app.kubernetes.io/component: supervisor-shim"* ]]
   [[ "$doc" == *"cidr: 192.168.50.87/32"* ]]
   [[ "$doc" == *"cidr: 10.42.0.1/32"* ]]
+  [[ "$doc" == *"cidr: 192.168.50.0/24"* ]]
   [[ "$doc" != *"10.42.0.0/16"* ]]
+}
+
+@test "networkpolicies: the LAN subnet reaches Home Assistant, not Mosquitto" {
+  out="$(netpol --set lanCidr=10.9.8.0/24)"
+  [[ "$(netpol_doc rv-rv-home-assistant-home-assistant-ingress "$out")" == *"cidr: 10.9.8.0/24"* ]]
+  [[ "$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$out")" != *"10.9.8.0/24"* ]]
+}
+
+@test "networkpolicies: render fails without lanCidr" {
+  run netpol --set lanCidr=
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lanCidr is required"* ]]
 }
 
 @test "networkpolicies: both are NetworkPolicy objects, count is exactly two" {
