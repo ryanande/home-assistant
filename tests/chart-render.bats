@@ -164,6 +164,19 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
   done
 }
 
+@test "the mqtt-login init container drops every capability and cannot escalate" {
+  for t in templates/librecoach-bridge.yaml templates/librecoach-nodered.yaml; do
+    out="$(render --show-only "$t")"
+    init="$(init_of <<<"$out" | awk '/^        - name: mqtt-login$/{s=1;print;next} s&&/^        - name: /{exit} s')"
+    [ -n "$init" ]
+    [[ "$init" == *"allowPrivilegeEscalation: false"* ]]
+    [[ "$init" == *"capabilities:"*"drop:"*"ALL"* ]]
+    [[ "$init" != *"add:"* ]]
+  done
+  # the files it reads stay world-readable, so uid 0 needs no DAC_OVERRIDE
+  [[ "$(render --show-only templates/librecoach-bridge.yaml)" == *"defaultMode: 0444"* ]]
+}
+
 @test "Node-RED takes its MQTT login from options.json, and publish-config logs in" {
   out="$(render --show-only templates/librecoach-nodered.yaml)"
   init="$(init_of <<<"$out")"
