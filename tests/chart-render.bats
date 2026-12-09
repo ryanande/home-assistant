@@ -183,7 +183,7 @@ netpol() { render --show-only templates/networkpolicies.yaml "$@"; }
 # the policy document called $1
 netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"'; }
 
-@test "networkpolicies: mosquitto-ingress allows 1883 only from HA, node-red, shim, node, cni0" {
+@test "networkpolicies: mosquitto-ingress allows the mqtt port only from HA, node-red, shim, node, cni0" {
   doc="$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$(netpol)")"
   [ -n "$doc" ]
   [[ "$doc" == *"kind: NetworkPolicy"* ]]
@@ -191,7 +191,7 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" == *"app.kubernetes.io/name: mosquitto"* ]]
   [[ "$doc" == *"policyTypes:"*"- Ingress"* ]]
   [[ "$doc" != *"- Egress"* ]]
-  [[ "$doc" == *"port: 1883"* ]]
+  [[ "$doc" == *"port: mqtt"* ]]
   [[ "$doc" == *"protocol: TCP"* ]]
   [ "$(echo "$doc" | sed -n '/^  ingress:/,$p' | grep -c 'app.kubernetes.io/component:')" -eq 3 ]
   for c in home-assistant node-red supervisor-shim; do
@@ -224,6 +224,15 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
 
 @test "networkpolicies: both are NetworkPolicy objects, count is exactly two" {
   [ "$(netpol | grep -c '^kind: NetworkPolicy')" -eq 2 ]
+}
+
+@test "networkpolicies: the mqtt port name matches Mosquitto's container port, whatever its number" {
+  out="$(render --set mosquitto.service.port=1884)"
+  doc="$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$out")"
+  [[ "$doc" == *"port: mqtt"* ]]
+  [[ "$doc" != *"1883"* ]]
+  dep="$(render --set mosquitto.service.port=1884 --show-only charts/mosquitto/templates/deployment.yaml)"
+  grep -A1 -- '- name: mqtt' <<<"$dep" | grep -q 'containerPort: 1884'
 }
 
 @test "networkpolicies: nodeCidr and cniCidr are values" {
