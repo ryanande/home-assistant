@@ -55,8 +55,10 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
 - LibreCoach: in Home Assistant open your profile → Security → Long-lived access tokens →
   Create token, then on the mini PC run `./scripts/set-ha-token.sh` and paste it. The script
   stores it in a cluster Secret (never in git), restarts LibreCoach and checks it works.
-- Argo CD `https://<mini-pc-ip>:8443` (self-signed certificate): change the `admin`
-  password (UI: User Info → Update Password, or `argocd account update-password`), then delete the
+- Argo CD `https://<mini-pc-ip>:8443` (self-signed certificate): log in as `admin`; read the
+  first-run password on the node with
+  `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d`.
+  Then change the password (UI: User Info → Update Password, or `argocd account update-password`), then delete the
   first-run Secret: `kubectl -n argocd delete secret argocd-initial-admin-secret`. Until you do,
   `bootstrap.sh`'s summary warns that the password is still the first-run one.
 
