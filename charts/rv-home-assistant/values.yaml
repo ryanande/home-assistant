@@ -2,6 +2,11 @@
 # rv-home-assistant umbrella chart values
 # -----------------------------------------------------------------------------
 
+# The LAN subnet. Home Assistant's NetworkPolicy admits it on 8123: kube-proxy sends a
+# LoadBalancer's external address (192.168.50.87:8123) straight to the pod with the client's own
+# address (observed 2026-12-09: dropped SYNs from 192.168.50.200 to the pod), not via the svclb pod.
+lanCidr: 192.168.50.0/24
+
 global:
   # IANA timezone injected as TZ into every container.
   timezone: America/Chicago
