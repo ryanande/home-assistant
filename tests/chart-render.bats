@@ -164,6 +164,19 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
   done
 }
 
+@test "the mqtt-login init container drops every capability and cannot escalate" {
+  for t in templates/librecoach-bridge.yaml templates/librecoach-nodered.yaml; do
+    out="$(render --show-only "$t")"
+    init="$(init_of <<<"$out" | awk '/^        - name: mqtt-login$/{s=1;print;next} s&&/^        - name: /{exit} s')"
+    [ -n "$init" ]
+    [[ "$init" == *"allowPrivilegeEscalation: false"* ]]
+    [[ "$init" == *"capabilities:"*"drop:"*"ALL"* ]]
+    [[ "$init" != *"add:"* ]]
+  done
+  # the files it reads stay world-readable, so uid 0 needs no DAC_OVERRIDE
+  [[ "$(render --show-only templates/librecoach-bridge.yaml)" == *"defaultMode: 0444"* ]]
+}
+
 @test "Node-RED takes its MQTT login from options.json, and publish-config logs in" {
   out="$(render --show-only templates/librecoach-nodered.yaml)"
   init="$(init_of <<<"$out")"
@@ -183,7 +196,7 @@ netpol() { render --show-only templates/networkpolicies.yaml "$@"; }
 # the policy document called $1
 netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"'; }
 
-@test "networkpolicies: mosquitto-ingress allows 1883 only from HA, node-red, shim, node, cni0" {
+@test "networkpolicies: mosquitto-ingress allows the mqtt port only from HA, node-red, shim, node, cni0" {
   doc="$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$(netpol)")"
   [ -n "$doc" ]
   [[ "$doc" == *"kind: NetworkPolicy"* ]]
@@ -191,7 +204,7 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" == *"app.kubernetes.io/name: mosquitto"* ]]
   [[ "$doc" == *"policyTypes:"*"- Ingress"* ]]
   [[ "$doc" != *"- Egress"* ]]
-  [[ "$doc" == *"port: 1883"* ]]
+  [[ "$doc" == *"port: mqtt"* ]]
   [[ "$doc" == *"protocol: TCP"* ]]
   [ "$(echo "$doc" | sed -n '/^  ingress:/,$p' | grep -c 'app.kubernetes.io/component:')" -eq 3 ]
   for c in home-assistant node-red supervisor-shim; do
@@ -224,6 +237,15 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
 
 @test "networkpolicies: both are NetworkPolicy objects, count is exactly two" {
   [ "$(netpol | grep -c '^kind: NetworkPolicy')" -eq 2 ]
+}
+
+@test "networkpolicies: the mqtt port name matches Mosquitto's container port, whatever its number" {
+  out="$(render --set mosquitto.service.port=1884)"
+  doc="$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$out")"
+  [[ "$doc" == *"port: mqtt"* ]]
+  [[ "$doc" != *"1883"* ]]
+  dep="$(render --set mosquitto.service.port=1884 --show-only charts/mosquitto/templates/deployment.yaml)"
+  grep -A1 -- '- name: mqtt' <<<"$dep" | grep -q 'containerPort: 1884'
 }
 
 @test "networkpolicies: nodeCidr and cniCidr are values" {
@@ -260,6 +282,19 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$(render --show-only templates/home-assistant.yaml)" == *"- \"192.168.50.0/24\""* ]]
 }
 
+@test "HA LoadBalancer also admits nodeLocalCidr (the node's localhost traffic via cni0)" {
+  out="$(render --show-only templates/home-assistant.yaml)"
+  ranges="$(awk '/loadBalancerSourceRanges:/{s=1;next} s&&/^ *#/{next} s&&/^    - /{print;next} s{exit}' <<<"$out")"
+  [ "$(grep -c . <<<"$ranges")" -eq 2 ]
+  grep -qx '    - "192.168.50.0/24"' <<<"$ranges"
+  grep -qx '    - "10.42.0.1/32"' <<<"$ranges"
+  out="$(render --set nodeLocalCidr=10.42.1.1/32 --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"- \"10.42.1.1/32\""* ]]
+  out="$(render --set nodeLocalCidr= --show-only templates/home-assistant.yaml)"
+  [[ "$out" != *"10.42.0.1/32"* ]]
+  [[ "$out" == *"- \"192.168.50.0/24\""* ]]
+}
+
 @test "render fails without lanCidr" {
   run render --set lanCidr=null
   [ "$status" -ne 0 ]
@@ -269,4 +304,5 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
 @test "argocd-install sets the server source range" {
   f="$REPO/gitops/argocd/argocd-install.yaml"
   awk '/^    server:/{s=1} s' "$f" | grep -A1 'loadBalancerSourceRanges:' | grep -q '192.168.50.0/24'
+  awk '/^    server:/{s=1} s' "$f" | grep -A2 'loadBalancerSourceRanges:' | grep -q '10.42.0.1/32'
 }
