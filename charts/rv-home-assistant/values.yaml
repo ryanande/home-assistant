@@ -181,7 +181,7 @@ mosquitto:
   # Anonymous access is limited to in-cluster clients (ClusterIP only). Stays
   # on until Home Assistant's MQTT integration uses its login (README "MQTT
   # logins"); then a one-line change turns it off.
-  allowAnonymous: true
+  allowAnonymous: false
   # Logins from Secret rv-mqtt (namespace rv-lab), key "<user>-password" per
   # user, made on the node by scripts/set-mqtt-passwords.sh - never in git.
   # Pods wait until the Secret exists. With a password file, a client that

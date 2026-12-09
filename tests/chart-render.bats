@@ -79,12 +79,12 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
 }
 
 @test "anonymous stays as allowAnonymous says" {
-  # true by default while logins are rolled out; a later one-line PR turns it off
+  # off by default once every client logs in
   out="$(render --show-only charts/mosquitto/templates/configmap.yaml)"
-  [[ "$out" == *"allow_anonymous true"* ]]
-  off="$(render --set mosquitto.allowAnonymous=false --show-only charts/mosquitto/templates/configmap.yaml)"
-  [[ "$off" == *"allow_anonymous false"* ]]
-  [[ "$off" == *"password_file /mosquitto/auth/passwd"* ]]
+  [[ "$out" == *"allow_anonymous false"* ]]
+  [[ "$out" == *"password_file /mosquitto/auth/passwd"* ]]
+  on="$(render --set mosquitto.allowAnonymous=true --show-only charts/mosquitto/templates/configmap.yaml)"
+  [[ "$on" == *"allow_anonymous true"* ]]
 }
 
 @test "the rv-mqtt Secret is mounted only in init containers" {
