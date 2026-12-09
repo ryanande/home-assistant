@@ -193,7 +193,7 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" != *"- Egress"* ]]
   [[ "$doc" == *"port: 1883"* ]]
   [[ "$doc" == *"protocol: TCP"* ]]
-  [ "$(echo "$doc" | grep -c 'app.kubernetes.io/component:')" -eq 3 ]
+  [ "$(echo "$doc" | sed -n '/^  ingress:/,$p' | grep -c 'app.kubernetes.io/component:')" -eq 3 ]
   for c in home-assistant node-red supervisor-shim; do
     [[ "$doc" == *"app.kubernetes.io/component: $c"* ]]
   done
