@@ -104,12 +104,12 @@ these are safe only with `externalTrafficPolicy: Cluster`, the default):
 
 ```bash
 kubectl -n argocd patch svc argocd-server --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"},{"op":"remove","path":"/spec/ports/1/nodePort"}]'
-kubectl -n rv-lab patch svc rv-rv-home-assistant-home-assistant --type json -p '[{"op":"remove","path":"/spec/ports/0/nodePort"}]'
+kubectl -n rv-lab patch svc rv-home-assistant-home-assistant --type json -p '[{"op":"remove","path":"/spec/ports/0/nodePort"}]'
 kubectl get svc -A -o wide   # no 3xxxx NodePort left on either
 ```
 
-(Home Assistant's chart renders `allocateLoadBalancerNodePorts: false` itself; the Service name is
-`<release>-rv-home-assistant-home-assistant`, shown for release `rv`.)
+(Home Assistant's chart renders `allocateLoadBalancerNodePorts: false` itself; the live Service is
+`rv-home-assistant-home-assistant` in `rv-lab`; confirm with `kubectl -n rv-lab get svc` before patching.)
 
 Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
 
