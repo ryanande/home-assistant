@@ -31,6 +31,49 @@ spec:
         fsGroup: 1883
         seccompProfile:
           type: RuntimeDefault
+      {{- if .Values.auth.enabled }}
+      {{- $secret := required "mosquitto.auth.secret is required when auth is enabled" .Values.auth.secret }}
+      initContainers:
+        # Hash the logins from Secret {{ $secret }} into /mosquitto/auth/passwd.
+        # The plain passwords never leave this container: printf is a shell
+        # builtin and mosquitto_passwd -U reads the file, so none is in argv.
+        - name: password-file
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              f=/mosquitto/auth/passwd
+              : > "$f.new"
+              for u in {{ required "mosquitto.auth.users is required when auth is enabled" .Values.auth.users | join " " }}; do
+                if [ ! -s "/run/rv-mqtt/$u-password" ]; then
+                  echo "Secret {{ $secret }} has no key $u-password: run scripts/set-mqtt-passwords.sh on the node" >&2
+                  exit 1
+                fi
+                printf '%s:%s\n' "$u" "$(cat "/run/rv-mqtt/$u-password")" >> "$f.new"
+              done
+              mosquitto_passwd -U "$f.new"
+              mv "$f.new" "$f"
+              # Mosquitto warns about (and will refuse) a password file others can
+              # read. Only the file: the volume's directory belongs to root.
+              chmod 0600 "$f"
+              echo "password file written for: {{ .Values.auth.users | join " " }}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: rv-mqtt
+              mountPath: /run/rv-mqtt
+              readOnly: true
+            - name: auth
+              mountPath: /mosquitto/auth
+            # mosquitto_passwd -U writes a temporary file in /tmp (hard-coded).
+            - name: auth-tmp
+              mountPath: /tmp
+      {{- end }}
       containers:
         - name: mosquitto
           image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
@@ -66,6 +109,11 @@ spec:
               mountPath: /mosquitto/data
             - name: log
               mountPath: /mosquitto/log
+            {{- if .Values.auth.enabled }}
+            - name: auth
+              mountPath: /mosquitto/auth
+              readOnly: true
+            {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -83,3 +131,20 @@ spec:
           {{- end }}
         - name: log
           emptyDir: {}
+        {{- if .Values.auth.enabled }}
+        # Hashed logins, in memory only.
+        - name: auth
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: auth-tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        # Required (not optional): without it the pod waits, and the kubelet
+        # reports 'secret "{{ .Values.auth.secret }}" not found'.
+        - name: rv-mqtt
+          secret:
+            secretName: {{ .Values.auth.secret }}
+            defaultMode: 0440
+        {{- end }}

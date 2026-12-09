@@ -4,6 +4,10 @@ Home Assistant:
   http://<mini-pc-ip>:{{ .Values.homeAssistant.service.port }}
   Once, in the UI: Settings -> Devices & Services -> Add Integration -> MQTT
     Broker: {{ include "rvha.mqttHost" . }}   Port: {{ .Values.mosquitto.service.port }}
+{{- if .Values.mosquitto.auth.enabled }}
+    User: homeassistant   Password: kubectl -n {{ .Release.Namespace }} get secret {{ .Values.mosquitto.auth.secret }} -o jsonpath='{.data.homeassistant-password}' | base64 -d
+  MQTT logins come from Secret {{ .Values.mosquitto.auth.secret }}; pods wait until it exists: ./scripts/set-mqtt-passwords.sh
+{{- end }}
 {{- if .Values.librecoach.enabled }}
 
 LibreCoach {{ .Values.librecoach.version }} (vehicle_bridge + Node-RED flows):

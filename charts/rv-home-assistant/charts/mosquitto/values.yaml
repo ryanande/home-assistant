@@ -10,6 +10,13 @@ service:
 # Mosquitto 2.x only listens on localhost unless a listener is declared, and
 # refuses anonymous clients unless this is true.
 allowAnonymous: true
+# Logins from a password file built at pod start from a Secret: key
+# "<user>-password" for each user. The Secret is mounted only in the init
+# container that hashes it; the broker sees just the hashed file.
+auth:
+  enabled: false
+  secret: ""
+  users: []
 persistence:
   enabled: true
   size: 1Gi

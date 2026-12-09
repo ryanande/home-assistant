@@ -50,7 +50,8 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
   Settings → System → Network → Home Assistant URL, `https://ha.rv.buzzuti.com` for both local
   and internet. Then Settings → Devices &
   Services → Add Integration → MQTT → broker
-  `rv-home-assistant-mosquitto.rv-lab.svc.cluster.local`, port `1883`.
+  `rv-home-assistant-mosquitto.rv-lab.svc.cluster.local`, port `1883`, user `homeassistant`, and the
+  password `bootstrap.sh` made (see "MQTT logins" for the command that reads it).
 - LibreCoach: in Home Assistant open your profile → Security → Long-lived access tokens →
   Create token, then on the mini PC run `./scripts/set-ha-token.sh` and paste it. The script
   stores it in a cluster Secret (never in git), restarts LibreCoach and checks it works.
@@ -101,7 +102,7 @@ from the add-on environment instead:
 | broker at `core-mosquitto` | a Service alias for the chart's Mosquitto |
 | `http://supervisor/core/...` (REST + websocket) | `supervisor` Service → nginx proxy to Home Assistant's API |
 | `SUPERVISOR_TOKEN` | the `librecoach-ha-token` Secret (`scripts/set-ha-token.sh`) |
-| `/data/options.json` | ConfigMap rendered from `librecoach.options` |
+| `/data/options.json` | ConfigMap rendered from `librecoach.options`; an init container fills in the MQTT password from Secret `rv-mqtt` |
 | retained `librecoach/config/*` toggles | an init container of the Node-RED pod |
 | Node-RED add-on with the flows | Node-RED pod; flows copied from the pinned LibreCoach image |
 
@@ -158,6 +159,43 @@ if any, is never touched; Home Assistant now ignores that too, so delete it by h
 - Needs the Traefik `IngressRoute` CRD (`traefik.io/v1alpha1`, bundled with K3s's Traefik).
 - Tests: `bats tests` (stubs only; run in CI). Run `tests/remove-proxy-block.bats` with BusyBox
   `sh` first on `PATH` to check the script against the HA image's shell.
+
+## MQTT logins
+
+Mosquitto has two logins, `homeassistant` and `librecoach`, each with its own password. The passwords are
+made on the node, never in git or values: `scripts/set-mqtt-passwords.sh` generates them and stores them in
+Secret `rv-mqtt` (namespace `rv-lab`, keys `homeassistant-password` and `librecoach-password`).
+`bootstrap.sh` runs it before the apps start; it keeps an existing Secret, so reruns change nothing.
+
+- **Mosquitto**: an init container hashes both logins into a password file (in memory) with
+  `mosquitto_passwd`; the broker never sees the Secret. With a password file, a client that sends a
+  wrong password is refused **even while anonymous access is on**.
+- **LibreCoach**: `options.json` in the ConfigMap carries `"mqtt_pass": "@MQTT_PASS@"`. An init container
+  (`mqtt-login`) in the vehicle_bridge and Node-RED pods writes the real file into an in-memory volume,
+  which the main container mounts at `/data/options.json`. LibreCoach's Node-RED `settings.js` sets the
+  flows' broker login to its built-in default; the chart appends lines that take it from
+  `/data/options.json` instead. `publish-config` logs in with the same password.
+- **Home Assistant**: its MQTT connection lives in its UI (stored in `/config/.storage`), not in this chart.
+  Set it by hand, once: Settings → Devices & services → MQTT → Reconfigure, user `homeassistant`, and the
+  password read on the node with
+  `kubectl -n rv-lab get secret rv-mqtt -o jsonpath='{.data.homeassistant-password}' | base64 -d`.
+- The Secret is mounted only in those init containers and is required. Until it exists the pods wait,
+  and `kubectl -n rv-lab get events` says `secret "rv-mqtt" not found`; if a key is missing, the init
+  container's log says to run `scripts/set-mqtt-passwords.sh`.
+
+**Rollout on a running coach** (in this order, watching RV-C entities update in Home Assistant after
+each step):
+
+1. On the node, run `scripts/set-mqtt-passwords.sh` **before** Argo CD syncs the chart that adds the
+   logins.
+2. Sync: Mosquitto and the LibreCoach pods restart with the logins (`mosquitto.allowAnonymous` is still
+   `true`, so Home Assistant keeps working anonymously).
+3. Set Home Assistant's MQTT integration to user `homeassistant` as above.
+4. Then turn anonymous access off (`mosquitto.allowAnonymous: false`, a separate one-line change).
+
+**Change the passwords**: `scripts/set-mqtt-passwords.sh --rotate`, then
+`kubectl -n rv-lab rollout restart deploy/rv-home-assistant-mosquitto deploy/rv-home-assistant-vehicle-bridge deploy/rv-home-assistant-node-red`
+(pods read the Secret only when they start), then enter the new `homeassistant` password in Home Assistant.
 
 ## Day-to-day
 

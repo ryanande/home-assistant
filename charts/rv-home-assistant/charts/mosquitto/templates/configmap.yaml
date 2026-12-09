@@ -10,6 +10,10 @@ data:
     # Listen on all pod interfaces (2.x default is loopback only).
     listener {{ .Values.service.port }} 0.0.0.0
     allow_anonymous {{ .Values.allowAnonymous }}
+    {{- if .Values.auth.enabled }}
+    # Hashed logins, written by the password-file init container.
+    password_file /mosquitto/auth/passwd
+    {{- end }}
     persistence {{ .Values.persistence.enabled }}
     persistence_location /mosquitto/data/
     log_dest stdout

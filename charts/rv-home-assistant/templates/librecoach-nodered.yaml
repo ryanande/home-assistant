@@ -90,6 +90,19 @@ spec:
               fi
               cp "$SRC/package.json" /config/package.json
               cp "$SRC/data/settings.js" /config/settings.js
+              # LibreCoach's settings.js sets MQTT_USER/MQTT_PASS (the flows' broker
+              # login) to its built-in defaults. These lines run after it and take
+              # the login from /data/options.json (mqtt-login), so no password is
+              # stored on this volume.
+              cat >> /config/settings.js <<'EOF'
+
+              // rv-home-assistant chart: MQTT login from Secret rv-mqtt, via /data/options.json.
+              (function () {
+                var o = JSON.parse(require("fs").readFileSync("/data/options.json", "utf8"));
+                process.env.MQTT_USER = o.mqtt_user;
+                process.env.MQTT_PASS = o.mqtt_pass;
+              })();
+              EOF
               echo "$LIBRECOACH_VERSION" > /config/.librecoach-version
               chown -R 1000:1000 /config /share
               echo "LibreCoach $LIBRECOACH_VERSION flows installed"
@@ -127,11 +140,22 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /config
-        # 3. Publish the retained librecoach/config/* toggles the flows
-        #    configure themselves from (the add-on's run.sh does this).
+        # 3. options.json with the MQTT password from Secret rv-mqtt, and a
+        #    mosquitto_pub login file for publish-config.
+        {{- include "rvha.mqttLoginInit" (dict "ctx" $ "uid" 1000) | nindent 8 }}
+        # 4. Publish the retained librecoach/config/* toggles the flows
+        #    configure themselves from (the add-on's run.sh does this). Logs in
+        #    as librecoach through $XDG_CONFIG_HOME/mosquitto_pub.
         - name: publish-config
           image: {{ $l.mqttClientImage | quote }}
           imagePullPolicy: IfNotPresent
+          env:
+            - name: XDG_CONFIG_HOME
+              value: /run/librecoach
+          volumeMounts:
+            - name: mqtt-login
+              mountPath: /run/librecoach
+              readOnly: true
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -188,12 +212,17 @@ spec:
             - name: data
               mountPath: /share
               subPath: share
+            - name: mqtt-login
+              mountPath: /data/options.json
+              subPath: options.json
+              readOnly: true
           resources:
             {{- toYaml $n.resources | nindent 12 }}
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: {{ $name }}
+        {{- include "rvha.mqttLoginVolumes" . | nindent 8 }}
 ---
 apiVersion: v1
 kind: Service

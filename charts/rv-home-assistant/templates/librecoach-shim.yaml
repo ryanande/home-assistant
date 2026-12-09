@@ -7,7 +7,9 @@
 # small part of it LibreCoach actually uses.
 # -----------------------------------------------------------------------------
 
-# The add-on options, as the Supervisor would write them to /data/options.json.
+# The add-on options, as the Supervisor would write them to /data/options.json,
+# with "mqtt_pass": "@MQTT_PASS@". The pods' mqtt-login init container writes
+# the real file from this and Secret rv-mqtt; no password is in this ConfigMap.
 apiVersion: v1
 kind: ConfigMap
 metadata:
