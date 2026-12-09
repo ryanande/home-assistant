@@ -57,7 +57,8 @@ cat <<EOF
 Secret $NAMESPACE/$SECRET written with new passwords for users homeassistant and librecoach.
 Next:
   1. Sync rv-home-assistant in Argo CD so Mosquitto and LibreCoach pick them up.
-  2. In Home Assistant: Settings > Devices & services > MQTT > Configure, set
+  2. Once Mosquitto has restarted with logins: in Home Assistant, Settings > Devices & services >
+     MQTT > the three-dot menu > Reconfigure (the broker connection, not Configure), set
      user "homeassistant" and its password. Read the password by hand:
        kubectl -n $NAMESPACE get secret $SECRET -o jsonpath='{.data.homeassistant-password}' | base64 -d
 EOF
