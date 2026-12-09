@@ -18,8 +18,8 @@ HEX48='[0-9a-f]{48}'
   export STUB_HA_PW=aaaa STUB_LC_PW=bbbb
   run "$REPO/scripts/set-mqtt-passwords.sh"
   [ "$status" -eq 0 ]
-  ! grep -q ' apply ' "$STUB_LOG"
-  ! grep -q '^openssl' "$STUB_LOG"
+  if grep -q ' apply ' "$STUB_LOG"; then false; fi
+  if grep -q '^openssl' "$STUB_LOG"; then false; fi
 }
 
 @test "missing one key: regenerates both" {
@@ -28,6 +28,8 @@ HEX48='[0-9a-f]{48}'
   [ "$status" -eq 0 ]
   grep -q ' apply ' "$STUB_LOG"
   [ "$(grep -c '^openssl rand -hex 24$' "$STUB_LOG")" -eq 2 ]
+  grep -q '^  homeassistant-password:' "$STUB_APPLY"
+  grep -q '^  librecoach-password:' "$STUB_APPLY"
 }
 
 @test "missing: applies a Secret with both keys via stdin" {
@@ -66,14 +68,14 @@ HEX48='[0-9a-f]{48}'
   [ "$status" -eq 0 ]
   pw=$(sed -n 's/^  homeassistant-password: //p' "$STUB_APPLY" | tr -d '"')
   [[ $pw =~ ^$HEX48$ ]]
-  ! grep -qE "$HEX48" "$STUB_LOG"
+  if grep -qE "$HEX48" "$STUB_LOG"; then false; fi
 }
 
 @test "no password on stdout or stderr" {
   run --separate-stderr "$REPO/scripts/set-mqtt-passwords.sh"
   [ "$status" -eq 0 ]
-  ! grep -qE "$HEX48" <<<"$output"
-  ! grep -qE "$HEX48" <<<"$stderr"
+  if grep -qE "$HEX48" <<<"$output"; then false; fi
+  if grep -qE "$HEX48" <<<"$stderr"; then false; fi
   [[ $output == *"rv-mqtt"* ]]
   [[ $output == *"homeassistant"* ]]
 }
@@ -82,7 +84,7 @@ HEX48='[0-9a-f]{48}'
   run "$REPO/scripts/set-mqtt-passwords.sh" --rotate
   [ "$status" -eq 0 ]
   grep ' apply ' "$STUB_LOG" | grep -q -- '--server-side'
-  ! grep ' apply ' "$STUB_LOG" | grep -vq -- '--server-side'
+  [ "$(grep ' apply ' "$STUB_LOG" | grep -vc -- '--server-side')" -eq 0 ]
 }
 
 @test "cluster unreachable: exit 1 with a message, nothing applied" {
@@ -90,7 +92,7 @@ HEX48='[0-9a-f]{48}'
   run --separate-stderr "$REPO/scripts/set-mqtt-passwords.sh"
   [ "$status" -eq 1 ]
   [[ $stderr == *"cluster"* ]]
-  ! grep -q ' apply ' "$STUB_LOG"
+  if grep -q ' apply ' "$STUB_LOG"; then false; fi
 }
 
 @test "unknown argument is refused" {
