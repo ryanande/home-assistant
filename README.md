@@ -195,8 +195,10 @@ each step):
 
 **Network policies** (`networkPolicy` in `charts/rv-home-assistant/values.yaml`, defence in depth; the
 login is the real control): only Home Assistant, the LibreCoach pods, the node and the cni0 address may
-open Mosquitto's port, and only Traefik, ServiceLB, the LibreCoach pods, the node and cni0 may open
-Home Assistant's. The vehicle bridge runs on the host network and is admitted by the node's LAN
+open Mosquitto's port, and only Traefik, ServiceLB, the LibreCoach pods, the node, cni0 and the LAN
+subnet (`lanCidr`, `192.168.50.0/24`) may open Home Assistant's. The LAN subnet is needed for
+`http://notlost.lan:8123`: kube-proxy hands the LoadBalancer address to the pod with the client's own
+address, not through the ServiceLB pod. The vehicle bridge runs on the host network and is admitted by the node's LAN
 address, `networkPolicy.nodeCidr` (`192.168.50.87/32`): **change it if the node's address changes, or
 the bridge loses MQTT** (silently: RV-C entities stop updating).
 
