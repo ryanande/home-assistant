@@ -193,6 +193,13 @@ each step):
 3. Set Home Assistant's MQTT integration to user `homeassistant` as above.
 4. Then turn anonymous access off (`mosquitto.allowAnonymous: false`, a separate one-line change).
 
+**Network policies** (`networkPolicy` in `charts/rv-home-assistant/values.yaml`, defence in depth; the
+login is the real control): only Home Assistant, the LibreCoach pods, the node and the cni0 address may
+open Mosquitto's port, and only Traefik, ServiceLB, the LibreCoach pods, the node and cni0 may open
+Home Assistant's. The vehicle bridge runs on the host network and is admitted by the node's LAN
+address, `networkPolicy.nodeCidr` (`192.168.50.87/32`): **change it if the node's address changes, or
+the bridge loses MQTT** (silently: RV-C entities stop updating).
+
 **Change the passwords**: `scripts/set-mqtt-passwords.sh --rotate`, then
 `kubectl -n rv-lab rollout restart deploy/rv-home-assistant-mosquitto deploy/rv-home-assistant-vehicle-bridge deploy/rv-home-assistant-node-red`
 (pods read the Secret only when they start), then enter the new `homeassistant` password in Home Assistant.

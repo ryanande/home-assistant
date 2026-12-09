@@ -200,3 +200,24 @@ mosquitto:
       memory: 32Mi
     limits:
       memory: 128Mi
+
+# -----------------------------------------------------------------------------
+# NetworkPolicies (defence in depth; the Mosquitto login is the real control).
+# Ingress only, for Mosquitto (1883) and Home Assistant (8123). K3s's embedded
+# policy controller (kube-router) enforces them.
+# -----------------------------------------------------------------------------
+networkPolicy:
+  enabled: true
+  # Host-network traffic: the vehicle bridge runs on the host network and
+  # connects from the node's address (observed 2026-12-09: 192.168.50.87 ->
+  # the core-mosquitto ClusterIP). Set to the node's LAN address as /32.
+  # Change it if the node's address changes, or the bridge loses MQTT (silently).
+  nodeCidr: 192.168.50.87/32
+  # After the Service's DNAT, host-network traffic and kubelet probes reach the
+  # pods from the cni0 bridge address (observed 2026-12-09: Mosquitto logs show
+  # 10.42.0.1 for its probe connections). Allowed as a second ipBlock so
+  # neither the bridge nor the probes are ever blocked.
+  cniCidr: 10.42.0.1/32
+  # The pod network, for reference only. Deliberately NOT an allow: that would
+  # admit every pod in the cluster.
+  podCidr: 10.42.0.0/16
