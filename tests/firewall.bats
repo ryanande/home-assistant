@@ -83,6 +83,28 @@ no_app_rules() { run ! grep -qE '^ufw (delete|allow .* port)' "$STUB_LOG"; }
   no_app_rules
 }
 
+@test "a link-local, /32 or /0 wired address is not the LAN: no adds, no deletes" {
+  mknet enp3s0
+  for addr in 169.254.10.5/16 192.168.50.87/32 192.168.50.87/0; do
+    : > "$STUB_LOG"
+    fw STUB_IP_DEV=enp3s0 STUB_IP_ADDR="$addr" STUB_UFW_LISTING="$LISTING"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"not a usable LAN subnet"* ]]
+    [[ "$output" == *"no wired IPv4 subnet"* ]]
+    no_app_rules
+  done
+}
+
+@test "LAN_CIDR that is link-local, /32 or /0 is treated as none: no adds, no deletes" {
+  for c in 169.254.0.0/16 192.168.50.87/32 0.0.0.0/0; do
+    : > "$STUB_LOG"
+    fw LAN_CIDR="$c" STUB_UFW_LISTING="$LISTING"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"LAN_CIDR=$c is not a usable LAN subnet"* ]]
+    no_app_rules
+  done
+}
+
 @test "firewall without any subnet warns and changes nothing" {
   fw
   [ "$status" -eq 0 ]
