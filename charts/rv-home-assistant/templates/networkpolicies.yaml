@@ -64,7 +64,11 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: traefik
-        # ServiceLB (K3s klipper-lb) pods: the plain :8123 fallback
+        # The plain :8123 fallback from the LAN: kube-proxy forwards the LoadBalancer address to the
+        # pod with the client's own address, so the LAN subnet itself must be allowed.
+        - ipBlock:
+            cidr: {{ required "lanCidr is required (the LAN subnet, e.g. 192.168.50.0/24)" .Values.lanCidr }}
+        # ServiceLB (K3s klipper-lb) pods, for traffic that does pass through them
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
