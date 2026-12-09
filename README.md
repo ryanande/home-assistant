@@ -56,7 +56,9 @@ status. `./bootstrap.sh --help` lists the settings (timezone, K3s version, ...).
   Create token, then on the mini PC run `./scripts/set-ha-token.sh` and paste it. The script
   stores it in a cluster Secret (never in git), restarts LibreCoach and checks it works.
 - Argo CD `https://<mini-pc-ip>:8443` (self-signed certificate): change the `admin`
-  password under User Info, then `kubectl -n argocd delete secret argocd-initial-admin-secret`.
+  password (UI: User Info → Update Password, or `argocd account update-password`), then delete the
+  first-run Secret: `kubectl -n argocd delete secret argocd-initial-admin-secret`. Until you do,
+  `bootstrap.sh`'s summary warns that the password is still the first-run one.
 
 **Troubleshooting**
 - `can0` missing: this repo does not set up CAN. On the node, notlost-libre's

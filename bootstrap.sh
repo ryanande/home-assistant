@@ -453,6 +453,9 @@ summary() {
             mosquitto_sub -t can/status -C 1 -W 5 2>/dev/null || true)
 
   log "Done"
+  if [[ -n $pw ]]; then
+    warn "Argo CD's admin password is still the first-run one (Secret argocd-initial-admin-secret). Change it (Argo CD UI -> User Info -> Update Password, or: argocd account update-password), then delete the Secret: kubectl -n argocd delete secret argocd-initial-admin-secret"
+  fi
   cat <<EOF
 
     Home Assistant   http://${ip:-<this-ip>}:8123     (create your owner account)

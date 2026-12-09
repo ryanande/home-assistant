@@ -23,6 +23,10 @@ case $args in
       *homeassistant-password*) printf '%s' "${STUB_HA_PW:-}" ;;
       *librecoach-password*) printf '%s' "${STUB_LC_PW:-}" ;;
     esac ;;
+  # summary: STUB_ARGOCD_PW=<password> means argocd-initial-admin-secret exists.
+  *" get secret argocd-initial-admin-secret "*)
+    [[ -n ${STUB_ARGOCD_PW:-} ]] || { echo "NotFound" >&2; exit 1; }
+    printf '%s' "$STUB_ARGOCD_PW" | base64 ;;
   *" apply "*" -f - "*) cat > "${STUB_APPLY:-/dev/null}" ;;   # manifest on stdin
   *) : ;;
 esac
