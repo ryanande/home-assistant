@@ -97,6 +97,24 @@ NodePort. Argo CD's install file (`gitops/argocd/argocd-install.yaml`, `server.s
 is **not synced by Argo CD**: copy it again to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` to apply a
 change.
 
+Both LoadBalancers also admit `nodeLocalCidr` (`10.42.0.1/32`, the cni0 address). K3s ServiceLB
+enforces the source ranges inside its svclb pod, and the node's own requests to `127.0.0.1`
+(`localhost:8123`, and the `*.rv.buzzuti.com` names that the node's `/etc/hosts` points at
+`127.0.0.1`) arrive there masqueraded to `10.42.0.1`, outside the LAN. Without it the node's own
+desktop loses Home Assistant and Argo CD.
+
+The LAN subnet and the node's address live in four places; change all of them together if the LAN
+or the node's address changes:
+
+| Value | File | Applied by |
+|---|---|---|
+| `lanCidr` (LAN subnet) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
+| `networkPolicy.nodeCidr` (node's LAN address, `/32`) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
+| `server.service.loadBalancerSourceRanges` | `gitops/argocd/argocd-install.yaml` | copy to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` (not synced) |
+| edge `lanCidr` | notlost-k3s-containers `charts/edge/values.yaml` | Argo CD sync |
+
+If `networkPolicy.nodeCidr` is wrong, the vehicle bridge (host network) silently loses MQTT.
+
 The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, and Kubernetes does not release
 NodePorts that are already allocated when it turns false: the `nodePort` fields must be removed.
 One time, after the sync (a "not found" / "does not exist" error on a rerun means already released;

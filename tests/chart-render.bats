@@ -260,6 +260,19 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$(render --show-only templates/home-assistant.yaml)" == *"- \"192.168.50.0/24\""* ]]
 }
 
+@test "HA LoadBalancer also admits nodeLocalCidr (the node's localhost traffic via cni0)" {
+  out="$(render --show-only templates/home-assistant.yaml)"
+  ranges="$(awk '/loadBalancerSourceRanges:/{s=1;next} s&&/^ *#/{next} s&&/^    - /{print;next} s{exit}' <<<"$out")"
+  [ "$(grep -c . <<<"$ranges")" -eq 2 ]
+  grep -qx '    - "192.168.50.0/24"' <<<"$ranges"
+  grep -qx '    - "10.42.0.1/32"' <<<"$ranges"
+  out="$(render --set nodeLocalCidr=10.42.1.1/32 --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"- \"10.42.1.1/32\""* ]]
+  out="$(render --set nodeLocalCidr= --show-only templates/home-assistant.yaml)"
+  [[ "$out" != *"10.42.0.1/32"* ]]
+  [[ "$out" == *"- \"192.168.50.0/24\""* ]]
+}
+
 @test "render fails without lanCidr" {
   run render --set lanCidr=null
   [ "$status" -ne 0 ]
@@ -269,4 +282,5 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
 @test "argocd-install sets the server source range" {
   f="$REPO/gitops/argocd/argocd-install.yaml"
   awk '/^    server:/{s=1} s' "$f" | grep -A1 'loadBalancerSourceRanges:' | grep -q '192.168.50.0/24'
+  awk '/^    server:/{s=1} s' "$f" | grep -A2 'loadBalancerSourceRanges:' | grep -q '10.42.0.1/32'
 }
