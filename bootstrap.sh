@@ -10,7 +10,7 @@
 #   1. preflight checks (root, x86_64, Ubuntu 24.04 or 26.04, internet)
 #   2. base packages, host timezone, inotify limits
 #   3. grows the LVM root volume into the unused disk (Ubuntu only uses 100 GiB)
-#   4. opens firewall ports if ufw is active
+#   4. if ufw is active: SSH, 8123 and 8443 from the LAN only (LAN_CIDR, else the wired subnet; none: unchanged)
 #   5. installs K3s and gives your login user kubectl access
 #   6. installs Argo CD and applies the root app, which deploys everything else
 #   7. waits for Home Assistant and prints URLs, the Argo CD password and status
@@ -25,6 +25,7 @@
 #   K3S_CHANNEL    K3s release channel                 (default stable)
 #   K3S_VERSION    exact K3s version (unset: the pin below; set but empty: latest on K3S_CHANNEL)
 #   EXTEND_ROOT    grow the root volume: yes|no        (default yes)
+#   LAN_CIDR       LAN subnet the firewall opens SSH/8123/8443 to  (default: the wired interface's subnet, never Wi-Fi)
 #   WAIT_TIMEOUT   seconds allowed per wait step       (default 900)
 #   GITOPS_REVISION  git branch/tag Argo CD deploys    (default main). Anything
 #                  else skips the root app and applies gitops/argocd/apps/*.yaml
@@ -182,15 +183,79 @@ extend_root() {
   info "/ is now $(df -h --output=size / | tail -1 | tr -d ' ')"
 }
 
+# True when A.B.C.D/P could be "the LAN": octets 0-255, a prefix from /8 to /30, and not
+# link-local (169.254.0.0/16, what a NIC gets when DHCP fails). Anything else would narrow the
+# ports to a subnet nobody is on, or open them to the world (/0).
+lan_cidr_usable() {
+  [[ $1 =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$ ]] || return 1
+  local a=$((10#${BASH_REMATCH[1]})) b=$((10#${BASH_REMATCH[2]})) c=$((10#${BASH_REMATCH[3]}))
+  local e=$((10#${BASH_REMATCH[4]})) len=$((10#${BASH_REMATCH[5]}))
+  ((a <= 255 && b <= 255 && c <= 255 && e <= 255)) || return 1
+  ((len >= 8 && len <= 30)) || return 1
+  ((a == 169 && b == 254)) && return 1
+  return 0
+}
+
+# The IPv4 subnet of the first WIRED interface (en*/eth*, not wireless, not virtual) that has a
+# usable address (lan_cidr_usable): 192.168.50.87/24 -> 192.168.50.0/24. Never Wi-Fi (a
+# campground uplink is not the LAN), never link-local. Prints nothing when there is none.
+lan_cidr() {
+  local d dev addr len a b c e ip mask n
+  for d in "$ROOT"/sys/class/net/*; do
+    dev=${d##*/}
+    [[ $dev == en* || $dev == eth* ]] || continue
+    [[ -e $d/wireless || -e $d/phy80211 ]] && continue
+    addr=$(ip -4 -o addr show dev "$dev" 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="inet"){print $(i+1); exit}}')
+    [[ -n $addr ]] || continue
+    if ! lan_cidr_usable "$addr"; then
+      warn "$dev has $addr, which is not a usable LAN subnet (link-local, or a prefix outside /8-/30); skipped"
+      continue
+    fi
+    [[ $addr =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/([0-9]+)$ ]] || continue
+    a=$((10#${BASH_REMATCH[1]})) b=$((10#${BASH_REMATCH[2]})) c=$((10#${BASH_REMATCH[3]})) e=$((10#${BASH_REMATCH[4]})) len=$((10#${BASH_REMATCH[5]}))
+    ip=$(((a << 24) | (b << 16) | (c << 8) | e))
+    mask=$(((0xFFFFFFFF << (32 - len)) & 0xFFFFFFFF))
+    n=$((ip & mask))
+    echo "$(((n >> 24) & 255)).$(((n >> 16) & 255)).$(((n >> 8) & 255)).$((n & 255))/$len"
+    return 0
+  done
+}
+
+# SSH, Home Assistant (8123) and Argo CD (8443) answer the LAN only. LAN_CIDR comes from the
+# environment (notlost-libre passes it), else the wired interface's subnet. With neither: warn,
+# add no app rules and delete nothing (never end with no SSH rule while ufw is active). An
+# any-source rule is deleted only while `ufw status` lists the LAN rule for the same port.
 firewall() {
-  if command -v ufw >/dev/null && grep -q '^Status: active' < <(ufw status); then
-    log "ufw is active - opening ports"
-    ufw allow 22/tcp comment 'SSH' >/dev/null
-    ufw allow 8123/tcp comment 'Home Assistant' >/dev/null
-    ufw allow 8443/tcp comment 'Argo CD' >/dev/null
-    ufw allow from 10.42.0.0/16 comment 'K3s pods' >/dev/null
-    ufw allow from 10.43.0.0/16 comment 'K3s services' >/dev/null
+  command -v ufw >/dev/null && grep -q '^Status: active' < <(ufw status) || return 0
+  local lan=${LAN_CIDR:-} p name st ok=1
+  [[ -n $lan ]] || lan=$(lan_cidr)
+  if [[ -n $lan ]] && ! lan_cidr_usable "$lan"; then
+    warn "LAN_CIDR=$lan is not a usable LAN subnet (link-local, or a prefix outside /8-/30); treating it as none"
+    lan=
   fi
+  if [[ -z $lan ]]; then
+    warn "no wired IPv4 subnet (LAN_CIDR unset; no wired interface, link down, no address, or Wi-Fi only): ufw app rules left as they are. Once the LAN is up: sudo LAN_CIDR=<cidr> bash -c 'source bootstrap.sh && firewall'"
+  else
+    log "ufw is active - opening SSH, Home Assistant and Argo CD to $lan"
+    for p in 22:SSH 8123:'Home Assistant' 8443:'Argo CD'; do
+      ufw allow from "$lan" to any port "${p%%:*}" proto tcp comment "${p#*:}" >/dev/null \
+        || { warn "ufw allow from $lan to port ${p%%:*} failed; any-source rules kept"; ok=0; }
+    done
+    if ((ok)); then
+      # Only now, with the LAN rules listed, drop the any-source rules an earlier run added
+      # (ufw deletes the IPv4 and IPv6 twins together).
+      st=$(ufw status 2>/dev/null || true)
+      for p in 22 8123 8443; do
+        grep -qE "^$p/tcp +ALLOW +${lan//./\\.}( +#.*)? *\$" <<<"$st" \
+          || { warn "ufw does not list $p/tcp from $lan; keeping $p/tcp from anywhere"; continue; }
+        grep -qE "^$p/tcp( \(v6\))? +ALLOW +Anywhere" <<<"$st" || continue
+        ufw delete allow "$p/tcp" >/dev/null </dev/null \
+          || warn "could not delete the any-source $p/tcp rule; remove it by hand (ufw status numbered)"
+      done
+    fi
+  fi
+  ufw allow from 10.42.0.0/16 comment 'K3s pods' >/dev/null
+  ufw allow from 10.43.0.0/16 comment 'K3s services' >/dev/null
 }
 
 install_k3s() {
@@ -398,10 +463,10 @@ adopt() {
 }
 
 summary() {
-  local ip pw can bridge canstatus
+  local ip initial_secret can bridge canstatus
   ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
-  pw=$(kubectl -n argocd get secret argocd-initial-admin-secret \
-        -o jsonpath='{.data.password}' 2>/dev/null | base64 -d 2>/dev/null || true)
+  # Existence only: the password is never read or printed here (see README, "Argo CD").
+  initial_secret=$(kubectl -n argocd get secret argocd-initial-admin-secret -o name 2>/dev/null || true)
   can=$(ip -details link show can0 2>/dev/null | grep -oE 'state [A-Z-]+|bitrate [0-9]+' | tr '\n' ' ' || true)
   bridge=$(kubectl -n rv-lab get pods -l app.kubernetes.io/component=vehicle-bridge --no-headers \
             2>/dev/null | awk '{print $3 " (restarts: " $4 ")"}' || true)
@@ -413,11 +478,14 @@ summary() {
             mosquitto_sub -o /dev/stdin -t can/status -C 1 -W 5 2>/dev/null || true)
 
   log "Done"
+  if [[ -n $initial_secret ]]; then
+    warn "Argo CD's admin password is still the first-run one (Secret argocd-initial-admin-secret). Change it (Argo CD UI -> User Info -> Update Password, or: argocd account update-password), then delete the Secret: kubectl -n argocd delete secret argocd-initial-admin-secret"
+  fi
   cat <<EOF
 
     Home Assistant   http://${ip:-<this-ip>}:8123     (create your owner account)
     Argo CD          https://${ip:-<this-ip>}:8443    (self-signed certificate)
-                     user: admin   password: ${pw:-<already changed / secret deleted>}
+                     user: admin   ${initial_secret:+password: first-run password, see README "Argo CD"}${initial_secret:-password: already changed}
 
     CAN can0         ${can:-not detected - plug in the SH-C31G; CAN is set up by notlost-libre setup_node.sh}
     vehicle_bridge   ${bridge:-not found}   can/status: ${canstatus:-<none yet>}
@@ -430,9 +498,9 @@ summary() {
          kubectl -n rv-lab get secret rv-mqtt -o jsonpath='{.data.homeassistant-password}' | base64 -d
       2. LibreCoach: in Home Assistant, your profile -> Security -> Long-lived
          access tokens -> Create token, then:  ./scripts/set-ha-token.sh
-      3. Argo CD: change the admin password (User Info), then
+${initial_secret:+      3. Argo CD: change the admin password (User Info), then
          kubectl -n argocd delete secret argocd-initial-admin-secret
-      4. Check raw RV-C traffic:  candump can0
+}      4. Check raw RV-C traffic:  candump can0
 EOF
 }
 

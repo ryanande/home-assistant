@@ -206,3 +206,120 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
   if grep -qE 'mosquitto_(sub|pub) .*-P ' "$wf" "$REPO/bootstrap.sh"; then false; fi
   if grep -qE 'mosquitto_(sub|pub) .*-P ' <<<"$notes"; then false; fi
 }
+
+# --- NetworkPolicies (defence in depth; the Mosquitto login is the control) ---
+
+netpol() { render --show-only templates/networkpolicies.yaml "$@"; }
+# the policy document called $1
+netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"'; }
+
+@test "networkpolicies: mosquitto-ingress allows the mqtt port only from HA, node-red, shim, node, cni0" {
+  doc="$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$(netpol)")"
+  [ -n "$doc" ]
+  [[ "$doc" == *"kind: NetworkPolicy"* ]]
+  [[ "$doc" == *"namespace: rv-lab"* ]]
+  [[ "$doc" == *"app.kubernetes.io/name: mosquitto"* ]]
+  [[ "$doc" == *"policyTypes:"*"- Ingress"* ]]
+  [[ "$doc" != *"- Egress"* ]]
+  [[ "$doc" == *"port: mqtt"* ]]
+  [[ "$doc" == *"protocol: TCP"* ]]
+  [ "$(echo "$doc" | sed -n '/^  ingress:/,$p' | grep -c 'app.kubernetes.io/component:')" -eq 3 ]
+  for c in home-assistant node-red supervisor-shim; do
+    [[ "$doc" == *"app.kubernetes.io/component: $c"* ]]
+  done
+  [[ "$doc" == *"cidr: 192.168.50.87/32"* ]]
+  [[ "$doc" == *"cidr: 10.42.0.1/32"* ]]
+  [ "$(echo "$doc" | grep -c 'cidr:')" -eq 2 ]
+  [[ "$doc" != *"10.42.0.0/16"* ]]
+}
+
+@test "networkpolicies: home-assistant-ingress allows 8123 only from Traefik, ServiceLB, LibreCoach, node, cni0" {
+  doc="$(netpol_doc rv-rv-home-assistant-home-assistant-ingress "$(netpol)")"
+  [ -n "$doc" ]
+  [[ "$doc" == *"namespace: rv-lab"* ]]
+  [[ "$doc" == *"app.kubernetes.io/component: home-assistant"* ]]
+  [[ "$doc" == *"policyTypes:"*"- Ingress"* ]]
+  [[ "$doc" != *"- Egress"* ]]
+  [[ "$doc" == *"port: 8123"* ]]
+  [[ "$doc" == *"kubernetes.io/metadata.name: kube-system"* ]]
+  [[ "$doc" == *"app.kubernetes.io/name: traefik"* ]]
+  [[ "$doc" == *"key: svccontroller.k3s.cattle.io/svcname"* ]]
+  [[ "$doc" == *"operator: Exists"* ]]
+  [[ "$doc" == *"app.kubernetes.io/component: node-red"* ]]
+  [[ "$doc" == *"app.kubernetes.io/component: supervisor-shim"* ]]
+  [[ "$doc" == *"cidr: 192.168.50.87/32"* ]]
+  [[ "$doc" == *"cidr: 10.42.0.1/32"* ]]
+  [[ "$doc" != *"10.42.0.0/16"* ]]
+}
+
+@test "networkpolicies: both are NetworkPolicy objects, count is exactly two" {
+  [ "$(netpol | grep -c '^kind: NetworkPolicy')" -eq 2 ]
+}
+
+@test "networkpolicies: the mqtt port name matches Mosquitto's container port, whatever its number" {
+  out="$(render --set mosquitto.service.port=1884)"
+  doc="$(netpol_doc rv-rv-home-assistant-mosquitto-ingress "$out")"
+  [[ "$doc" == *"port: mqtt"* ]]
+  [[ "$doc" != *"1883"* ]]
+  dep="$(render --set mosquitto.service.port=1884 --show-only charts/mosquitto/templates/deployment.yaml)"
+  grep -A1 -- '- name: mqtt' <<<"$dep" | grep -q 'containerPort: 1884'
+}
+
+@test "networkpolicies: nodeCidr and cniCidr are values" {
+  out="$(netpol --set networkPolicy.nodeCidr=192.168.50.9/32 --set networkPolicy.cniCidr=10.42.1.1/32)"
+  [[ "$out" == *"cidr: 192.168.50.9/32"* ]]
+  [[ "$out" == *"cidr: 10.42.1.1/32"* ]]
+  [[ "$out" != *"192.168.50.87/32"* ]]
+}
+
+@test "networkpolicies: enabled=false renders none" {
+  out="$(render --set networkPolicy.enabled=false)"
+  [[ "$out" != *"kind: NetworkPolicy"* ]]
+}
+
+@test "networkpolicies: on by default" {
+  [[ "$(render)" == *"kind: NetworkPolicy"* ]]
+}
+
+@test "networkpolicies: librecoach disabled drops the LibreCoach selectors" {
+  out="$(render --set librecoach.enabled=false --show-only templates/networkpolicies.yaml)"
+  [[ "$out" != *"node-red"* ]]
+  [[ "$out" != *"supervisor-shim"* ]]
+}
+
+@test "HA LoadBalancer sets allocateLoadBalancerNodePorts: false" {
+  out="$(render --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"allocateLoadBalancerNodePorts: false"* ]]
+}
+
+@test "HA LoadBalancer has lanCidr as its source range" {
+  out="$(render --set lanCidr=10.9.8.0/24 --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"loadBalancerSourceRanges:"* ]]
+  [[ "$out" == *"- \"10.9.8.0/24\""* ]]
+  [[ "$(render --show-only templates/home-assistant.yaml)" == *"- \"192.168.50.0/24\""* ]]
+}
+
+@test "HA LoadBalancer also admits nodeLocalCidr (the node's localhost traffic via cni0)" {
+  out="$(render --show-only templates/home-assistant.yaml)"
+  ranges="$(awk '/loadBalancerSourceRanges:/{s=1;next} s&&/^ *#/{next} s&&/^    - /{print;next} s{exit}' <<<"$out")"
+  [ "$(grep -c . <<<"$ranges")" -eq 2 ]
+  grep -qx '    - "192.168.50.0/24"' <<<"$ranges"
+  grep -qx '    - "10.42.0.1/32"' <<<"$ranges"
+  out="$(render --set nodeLocalCidr=10.42.1.1/32 --show-only templates/home-assistant.yaml)"
+  [[ "$out" == *"- \"10.42.1.1/32\""* ]]
+  out="$(render --set nodeLocalCidr= --show-only templates/home-assistant.yaml)"
+  [[ "$out" != *"10.42.0.1/32"* ]]
+  [[ "$out" == *"- \"192.168.50.0/24\""* ]]
+}
+
+@test "render fails without lanCidr" {
+  run render --set lanCidr=null
+  [ "$status" -ne 0 ]
+  [[ "$output" == *lanCidr* ]]
+}
+
+@test "argocd-install sets the server source range" {
+  f="$REPO/gitops/argocd/argocd-install.yaml"
+  awk '/^    server:/{s=1} s' "$f" | grep -A1 'loadBalancerSourceRanges:' | grep -q '192.168.50.0/24'
+  awk '/^    server:/{s=1} s' "$f" | grep -A2 'loadBalancerSourceRanges:' | grep -q '10.42.0.1/32'
+}

@@ -1,0 +1,92 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $lc := .Values.librecoach.enabled }}
+{{- if .Values.mosquitto.enabled }}
+# Defence in depth: the Mosquitto login is the real control. Only these may open the MQTT port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "rvha.fullname" . }}-mosquitto-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rvha.labels" (dict "ctx" $ "component" "network-policy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mosquitto
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "home-assistant") | nindent 14 }}
+        {{- if $lc }}
+        - podSelector:
+            matchLabels:
+              {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "node-red") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "supervisor-shim") | nindent 14 }}
+        {{- end }}
+        # vehicle bridge (host network) and kubelet probes: seen as the node or cni0 address
+        - ipBlock:
+            cidr: {{ $np.nodeCidr }}
+        - ipBlock:
+            cidr: {{ $np.cniCidr }}
+      ports:
+        # the subchart's container port name (its number is mosquitto.service.port)
+        - protocol: TCP
+          port: mqtt
+---
+{{- end }}
+{{- if .Values.homeAssistant.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "rvha.fullname" . }}-home-assistant-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rvha.labels" (dict "ctx" $ "component" "network-policy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "home-assistant") | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # Traefik (https://ha.rv.buzzuti.com)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        # ServiceLB (K3s klipper-lb) pods: the plain :8123 fallback
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: svccontroller.k3s.cattle.io/svcname
+                operator: Exists
+        {{- if $lc }}
+        - podSelector:
+            matchLabels:
+              {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "node-red") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "supervisor-shim") | nindent 14 }}
+        {{- end }}
+        # host-network traffic and kubelet probes: seen as the node or cni0 address
+        - ipBlock:
+            cidr: {{ $np.nodeCidr }}
+        - ipBlock:
+            cidr: {{ $np.cniCidr }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.homeAssistant.service.port }}
+{{- end }}
+{{- end }}
