@@ -117,12 +117,14 @@ If `networkPolicy.nodeCidr` is wrong, the vehicle bridge (host network) silently
 
 The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, and Kubernetes does not release
 NodePorts that are already allocated when it turns false: the `nodePort` fields must be removed.
-One time, after the sync (a "not found" / "does not exist" error on a rerun means already released;
+One time, after the sync (on a rerun, "The request is invalid" or "does not exist" means already released;
+each patch sets `allocateLoadBalancerNodePorts: false` itself, because while it is still `true` Kubernetes keeps
+the NodePort and answers "patched (no change)";
 these are safe only with `externalTrafficPolicy: Cluster`, the default):
 
 ```bash
 kubectl -n argocd patch svc argocd-server --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"},{"op":"remove","path":"/spec/ports/1/nodePort"}]'
-kubectl -n rv-lab patch svc rv-home-assistant-home-assistant --type json -p '[{"op":"remove","path":"/spec/ports/0/nodePort"}]'
+kubectl -n rv-lab patch svc rv-home-assistant-home-assistant --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"}]'
 kubectl get svc -A -o wide   # no 3xxxx NodePort left on either
 ```
 
