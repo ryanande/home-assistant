@@ -158,6 +158,16 @@ metadata:
   {{- end }}
 spec:
   type: {{ $h.service.type }}
+  {{- if eq $h.service.type "LoadBalancer" }}
+  # Answer the LAN (and the node itself) only, and no NodePort (which would bypass ufw). Safe only with externalTrafficPolicy Cluster.
+  allocateLoadBalancerNodePorts: false
+  loadBalancerSourceRanges:
+    - {{ required "lanCidr is required (the LAN subnet, e.g. 192.168.50.0/24)" .Values.lanCidr | quote }}
+    {{- with .Values.nodeLocalCidr }}
+    # the node's own localhost traffic arrives from cni0 (values.yaml nodeLocalCidr)
+    - {{ . | quote }}
+    {{- end }}
+  {{- end }}
   selector:
     {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "home-assistant") | nindent 4 }}
   ports:

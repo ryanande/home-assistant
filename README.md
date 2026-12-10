@@ -89,6 +89,46 @@ Helm release records (`owner=helm` secrets) so Helm no longer claims the resourc
 After `--adopt`, `argocd.yaml` in K3s's manifests keeps its offline (static chart) form until the
 next Argo CD version bump copies the repo file again.
 
+Firewall and LAN-only Services: `firewall` opens SSH, 8123 and 8443 to the LAN subnet only
+(`LAN_CIDR`, else the subnet of a wired interface, never Wi-Fi; none known: it warns and changes
+nothing), then removes the old any-source rules, each only while `ufw status` lists its LAN rule.
+Home Assistant's LoadBalancer takes the same range from the chart value `lanCidr` and allocates no
+NodePort. Argo CD's install file (`gitops/argocd/argocd-install.yaml`, `server.service.loadBalancerSourceRanges`)
+is **not synced by Argo CD**: copy it again to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` to apply a
+change.
+
+Both LoadBalancers also admit `nodeLocalCidr` (`10.42.0.1/32`, the cni0 address). K3s ServiceLB
+enforces the source ranges inside its svclb pod, and the node's own requests to `127.0.0.1`
+(`localhost:8123`, and the `*.rv.buzzuti.com` names that the node's `/etc/hosts` points at
+`127.0.0.1`) arrive there masqueraded to `10.42.0.1`, outside the LAN. Without it the node's own
+desktop loses Home Assistant and Argo CD.
+
+The LAN subnet and the node's address live in four places; change all of them together if the LAN
+or the node's address changes:
+
+| Value | File | Applied by |
+|---|---|---|
+| `lanCidr` (LAN subnet) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
+| `networkPolicy.nodeCidr` (node's LAN address, `/32`) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
+| `server.service.loadBalancerSourceRanges` | `gitops/argocd/argocd-install.yaml` | copy to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` (not synced) |
+| edge `lanCidr` | notlost-k3s-containers `charts/edge/values.yaml` | Argo CD sync |
+
+If `networkPolicy.nodeCidr` is wrong, the vehicle bridge (host network) silently loses MQTT.
+
+The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, and Kubernetes does not release
+NodePorts that are already allocated when it turns false: the `nodePort` fields must be removed.
+One time, after the sync (a "not found" / "does not exist" error on a rerun means already released;
+these are safe only with `externalTrafficPolicy: Cluster`, the default):
+
+```bash
+kubectl -n argocd patch svc argocd-server --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"},{"op":"remove","path":"/spec/ports/1/nodePort"}]'
+kubectl -n rv-lab patch svc rv-home-assistant-home-assistant --type json -p '[{"op":"remove","path":"/spec/ports/0/nodePort"}]'
+kubectl get svc -A -o wide   # no 3xxxx NodePort left on either
+```
+
+(Home Assistant's chart renders `allocateLoadBalancerNodePorts: false` itself; the live Service is
+`rv-home-assistant-home-assistant` in `rv-lab`; confirm with `kubectl -n rv-lab get svc` before patching.)
+
 Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
 
 ## LibreCoach without the Supervisor
