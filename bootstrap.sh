@@ -318,7 +318,7 @@ install_k3s_airgap() {
 install_argocd_manifest_only() {
   local src=$REPO_DIR/gitops/argocd/argocd-install.yaml
   if [[ -z $OFFLINE_BUNDLE ]]; then
-    install -m 0644 "$src" "$MANIFESTS/argocd.yaml"
+    install -D -m 0644 "$src" "$MANIFESTS/argocd.yaml"
     return 0
   fi
   local tgz name tmp line
@@ -334,7 +334,7 @@ install_argocd_manifest_only() {
     esac
   done < "$src" > "$tmp"
   grep -q '^  chart: https://%{KUBERNETES_API}%/' "$tmp" || die "no 'chart:' line to replace in $src"
-  install -m 0644 "$tmp" "$MANIFESTS/argocd.yaml"
+  install -D -m 0644 "$tmp" "$MANIFESTS/argocd.yaml"
   rm -f "$tmp"
 }
 

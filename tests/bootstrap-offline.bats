@@ -148,6 +148,17 @@ strict() {
   cmp "$REPO/gitops/argocd/argocd-install.yaml" "$M/argocd.yaml"
 }
 
+@test "Argo CD manifest is written even before K3s has made its manifests dir (online and offline)" {
+  rm -rf "$M"
+  run strict install_argocd_manifest_only
+  [ "$status" -eq 0 ]
+  cmp "$REPO/gitops/argocd/argocd-install.yaml" "$M/argocd.yaml"
+  rm -rf "$M"
+  OFFLINE_BUNDLE="$B" run strict install_argocd_manifest_only
+  [ "$status" -eq 0 ]
+  [ -s "$M/argocd.yaml" ]
+}
+
 @test "offline deploy installs the chart with Argo's values" {
   OFFLINE_BUNDLE="$B" run strict deploy_apps
   [ "$status" -eq 0 ]
