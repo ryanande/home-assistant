@@ -32,7 +32,7 @@ spec:
           storageSize: 10Gi
         librecoach:
           # renovate: datasource=docker depName=ghcr.io/backroads4me/amd64-librecoach
-          version: "1.7.2"
+          version: "1.7.5"
           options:
             victron_enabled: true
           victron:

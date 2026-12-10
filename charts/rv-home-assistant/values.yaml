@@ -45,7 +45,7 @@ librecoach:
   # One version for both vehicle_bridge and the Node-RED flows: both are taken
   # from ghcr.io/backroads4me/<arch>-librecoach:<version>. Upgrade = bump this.
   # renovate: datasource=docker depName=ghcr.io/backroads4me/amd64-librecoach
-  version: "1.7.2"
+  version: "1.7.5"
   arch: amd64               # amd64 (mini PC) or aarch64
   pullPolicy: IfNotPresent
 
