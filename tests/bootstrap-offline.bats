@@ -250,3 +250,22 @@ strict() {
   [ -n "$secret" ] && [ -n "$root" ]
   [ "$secret" -lt "$root" ]
 }
+
+@test "summary warns while the initial secret exists" {
+  STUB_ARGOCD_PW=s3cretpw run strict summary
+  [ "$status" -eq 0 ]
+  [[ $output == *"WARNING"*"first-run"* ]]
+  [[ $output == *"argocd account update-password"* ]]
+  [[ $output == *"kubectl -n argocd delete secret argocd-initial-admin-secret"* ]]
+  # the password is never printed anywhere
+  [[ $output != *s3cretpw* ]]
+  [[ $output == *"3. Argo CD"* ]]
+}
+
+@test "no warning once it is gone" {
+  STUB_ARGOCD_PW= run strict summary
+  [ "$status" -eq 0 ]
+  [[ $output != *"WARNING"* ]]
+  [[ $output == *"already changed"* ]]
+  [[ $output != *"3. Argo CD"* ]]
+}

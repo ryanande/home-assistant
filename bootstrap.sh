@@ -463,10 +463,10 @@ adopt() {
 }
 
 summary() {
-  local ip pw can bridge canstatus
+  local ip initial_secret can bridge canstatus
   ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
-  pw=$(kubectl -n argocd get secret argocd-initial-admin-secret \
-        -o jsonpath='{.data.password}' 2>/dev/null | base64 -d 2>/dev/null || true)
+  # Existence only: the password is never read or printed here (see README, "Argo CD").
+  initial_secret=$(kubectl -n argocd get secret argocd-initial-admin-secret -o name 2>/dev/null || true)
   can=$(ip -details link show can0 2>/dev/null | grep -oE 'state [A-Z-]+|bitrate [0-9]+' | tr '\n' ' ' || true)
   bridge=$(kubectl -n rv-lab get pods -l app.kubernetes.io/component=vehicle-bridge --no-headers \
             2>/dev/null | awk '{print $3 " (restarts: " $4 ")"}' || true)
@@ -474,11 +474,14 @@ summary() {
             mosquitto_sub -t can/status -C 1 -W 5 2>/dev/null || true)
 
   log "Done"
+  if [[ -n $initial_secret ]]; then
+    warn "Argo CD's admin password is still the first-run one (Secret argocd-initial-admin-secret). Change it (Argo CD UI -> User Info -> Update Password, or: argocd account update-password), then delete the Secret: kubectl -n argocd delete secret argocd-initial-admin-secret"
+  fi
   cat <<EOF
 
     Home Assistant   http://${ip:-<this-ip>}:8123     (create your owner account)
     Argo CD          https://${ip:-<this-ip>}:8443    (self-signed certificate)
-                     user: admin   password: ${pw:-<already changed / secret deleted>}
+                     user: admin   ${initial_secret:+password: first-run password, see README "Argo CD"}${initial_secret:-password: already changed}
 
     CAN can0         ${can:-not detected - plug in the SH-C31G; CAN is set up by notlost-libre setup_node.sh}
     vehicle_bridge   ${bridge:-not found}   can/status: ${canstatus:-<none yet>}
@@ -491,9 +494,9 @@ summary() {
          kubectl -n rv-lab get secret rv-mqtt -o jsonpath='{.data.homeassistant-password}' | base64 -d
       2. LibreCoach: in Home Assistant, your profile -> Security -> Long-lived
          access tokens -> Create token, then:  ./scripts/set-ha-token.sh
-      3. Argo CD: change the admin password (User Info), then
+${initial_secret:+      3. Argo CD: change the admin password (User Info), then
          kubectl -n argocd delete secret argocd-initial-admin-secret
-      4. Check raw RV-C traffic:  candump can0
+}      4. Check raw RV-C traffic:  candump can0
 EOF
 }
 
