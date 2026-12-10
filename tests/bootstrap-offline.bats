@@ -163,7 +163,10 @@ strict() {
   OFFLINE_BUNDLE="$B" run strict deploy_apps
   [ "$status" -eq 0 ]
   grep -q '^helm upgrade --install rv-home-assistant .*charts/rv-home-assistant -n rv-lab' "$STUB_LOG"
-  grep -q '"version": "1.7.2"' "$VALUES_CAPTURE"
+  # The LibreCoach version Argo CD's Application pins (Renovate bumps it), not a copy of it here.
+  v=$(grep -A1 'depName=ghcr.io/backroads4me/amd64-librecoach' "$REPO/gitops/argocd/apps/rv-home-assistant.yaml" | sed -n 's/^ *version: "\(.*\)"$/\1/p')
+  [ -n "$v" ]
+  grep -qF "\"version\": \"$v\"" "$VALUES_CAPTURE"
   [ -x "$ROOT/usr/local/bin/helm" ]
   run ! grep -q 'root-app.yaml' "$STUB_LOG"
   run ! grep -q 'sync.status' "$STUB_LOG"
