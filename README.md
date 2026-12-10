@@ -214,15 +214,16 @@ Secret `rv-mqtt` (namespace `rv-lab`, keys `homeassistant-password` and `libreco
 `bootstrap.sh` runs it before the apps start; it keeps an existing Secret, so reruns change nothing.
 
 - **Mosquitto**: an init container hashes both logins into a password file (in memory) with
-  `mosquitto_passwd`; the broker never sees the Secret. With a password file, a client that sends a
-  wrong password is refused **even while anonymous access is on**.
+  `mosquitto_passwd`; the broker never sees the Secret. Anonymous access is **off**
+  (`mosquitto.allowAnonymous: false`): every client logs in. Even if it is set back on, a client that
+  sends a wrong password is refused.
 - **LibreCoach**: `options.json` in the ConfigMap carries `"mqtt_pass": "@MQTT_PASS@"`. An init container
   (`mqtt-login`) in the vehicle_bridge and Node-RED pods writes the real file into an in-memory volume,
   which the main container mounts at `/data/options.json`. LibreCoach's Node-RED `settings.js` sets the
   flows' broker login to its built-in default; the chart appends lines that take it from
   `/data/options.json` instead. `publish-config` logs in with the same password.
 - **Home Assistant**: its MQTT connection lives in its UI (stored in `/config/.storage`), not in this chart.
-  Set it by hand, once: Settings → Devices & services → MQTT → Reconfigure, user `homeassistant`, and the
+  It must use the `homeassistant` login before anonymous access goes off, or it loses MQTT. Set it by hand, once: Settings → Devices & services → MQTT → Reconfigure, user `homeassistant`, and the
   password read on the node with
   `kubectl -n rv-lab get secret rv-mqtt -o jsonpath='{.data.homeassistant-password}' | base64 -d`.
 - The Secret is mounted only in those init containers and is required. Until it exists the pods wait,
@@ -234,10 +235,11 @@ each step):
 
 1. On the node, run `scripts/set-mqtt-passwords.sh` **before** Argo CD syncs the chart that adds the
    logins.
-2. Sync: Mosquitto and the LibreCoach pods restart with the logins (`mosquitto.allowAnonymous` is still
-   `true`, so Home Assistant keeps working anonymously).
-3. Set Home Assistant's MQTT integration to user `homeassistant` as above.
-4. Then turn anonymous access off (`mosquitto.allowAnonymous: false`, a separate one-line change).
+2. Sync the release that adds the logins (anonymous access still on there): Mosquitto and the
+   LibreCoach pods restart with the logins, and Home Assistant keeps working anonymously.
+3. Set Home Assistant's MQTT integration to user `homeassistant` as above. **Do this first.**
+4. Only then sync the release that turns anonymous access off (`mosquitto.allowAnonymous: false`, the
+   chart's value now). To roll back, set it to `true`.
 
 **Network policies** (`networkPolicy` in `charts/rv-home-assistant/values.yaml`, defence in depth; the
 login is the real control): only Home Assistant, the LibreCoach pods, the node and the cni0 address may

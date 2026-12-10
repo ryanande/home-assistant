@@ -13,8 +13,10 @@ Home Assistant:
 LibreCoach {{ .Values.librecoach.version }} (vehicle_bridge + Node-RED flows):
   1. In Home Assistant: your profile -> Security -> Long-lived access tokens -> Create.
   2. Store it (restarts LibreCoach):  ./scripts/set-ha-token.sh
-  CAN status:  kubectl -n {{ .Release.Namespace }} exec deploy/{{ .Release.Name }}-mosquitto -- mosquitto_sub -t 'can/status' -C 1 -v
-  Raw frames:  kubectl -n {{ .Release.Namespace }} exec deploy/{{ .Release.Name }}-mosquitto -- mosquitto_sub -t 'can/raw' -v
+  MQTT login (an options file on stdin; no password on a command line):
+    mqtt_login() { printf -- '-u librecoach\n-P %s\n' "$(kubectl -n {{ .Release.Namespace }} get secret {{ .Values.mosquitto.auth.secret }} -o jsonpath='{.data.librecoach-password}' | base64 -d)"; }
+  CAN status:  mqtt_login | kubectl -n {{ .Release.Namespace }} exec -i deploy/{{ .Release.Name }}-mosquitto -- mosquitto_sub -o /dev/stdin -t 'can/status' -C 1 -v
+  Raw frames:  mqtt_login | kubectl -n {{ .Release.Namespace }} exec -i deploy/{{ .Release.Name }}-mosquitto -- mosquitto_sub -o /dev/stdin -t 'can/raw' -v
   Node-RED:    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "rvha.fullname" . }}-node-red {{ .Values.librecoach.nodeRed.service.port }}
                then http://localhost:{{ .Values.librecoach.nodeRed.service.port }}
 {{- end }}

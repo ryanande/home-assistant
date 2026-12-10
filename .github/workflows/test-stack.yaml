@@ -114,9 +114,32 @@ jobs:
           test "$(kubectl -n argocd get application rv-home-assistant -o jsonpath='{.status.sync.status}')" = Synced
           kubectl -n "$NS" get pods -o wide
 
+      # Mosquitto refuses anonymous clients, so the test client logs in as librecoach. bootstrap.sh
+      # already made Secret rv-mqtt; the script keeps it (and makes it if missing). The login goes to
+      # the clients as an options file on stdin (`mosquitto_sub -o /dev/stdin`), never on a command line.
+      - name: MQTT login for the test client
+        run: |
+          ./scripts/set-mqtt-passwords.sh
+          pw=$(kubectl -n "$NS" get secret rv-mqtt -o jsonpath='{.data.librecoach-password}' | base64 -d)
+          test -n "$pw"
+          echo "::add-mask::$pw"
+          (umask 077; printf -- '-u librecoach\n-P %s\n' "$pw" > "$RUNNER_TEMP/mqtt-login")
+          echo "MQTT_LOGIN=$RUNNER_TEMP/mqtt-login" >> "$GITHUB_ENV"
+
+      - name: Mosquitto refuses anonymous clients when allowAnonymous is false
+        run: |
+          conf=$(kubectl -n "$NS" get configmap "$R-mosquitto" -o jsonpath='{.data.mosquitto\.conf}')
+          grep -q '^password_file ' <<<"$conf"
+          if ! grep -q '^allow_anonymous false' <<<"$conf"; then echo "anonymous allowed by values; skipped"; exit 0; fi
+          if out=$(kubectl -n "$NS" exec "deploy/$R-mosquitto" -- mosquitto_sub -t '#' -C 1 -W 5 2>&1); then
+            echo "anonymous client was accepted: $out" >&2; exit 1
+          fi
+          echo "$out"
+          grep -qi 'not authori' <<<"$out"
+
       - name: vehicle_bridge and config toggles reach the broker
         run: |
-          mq() { kubectl -n "$NS" exec "deploy/$R-mosquitto" -- mosquitto_sub -C 1 -W 60 "$@"; }
+          mq() { kubectl -n "$NS" exec -i "deploy/$R-mosquitto" -- mosquitto_sub -o /dev/stdin -C 1 -W 60 "$@" < "$MQTT_LOGIN"; }
           status=$(mq -t can/status);                        echo "can/status = $status"
           bridge=$(mq -t librecoach/bridge/status);          echo "librecoach/bridge/status = $bridge"
           victron=$(mq -t librecoach/config/victron_enabled); echo "librecoach/config/victron_enabled = $victron"
@@ -155,7 +178,7 @@ jobs:
 
       - name: RV-C - LibreCoach claims an address and answers a decoded request
         run: |
-          sub() { kubectl -n "$NS" exec "deploy/$R-mosquitto" -- mosquitto_sub -t can/send -W "$1" || true; }
+          sub() { kubectl -n "$NS" exec -i "deploy/$R-mosquitto" -- mosquitto_sub -o /dev/stdin -t can/send -W "$1" < "$MQTT_LOGIN" || true; }
           claim_re='^18EE[0-9A-F]{4}#[0-9A-F]{16}$'
 
           # LibreCoach claims an RV-C source address 5 s after Node-RED starts.
@@ -174,8 +197,8 @@ jobs:
           # through decode_rvc_can + the DGN table + routing + the responder.
           sub 30 > reply.log &
           sleep 3
-          kubectl -n "$NS" exec "deploy/$R-mosquitto" -- \
-            mosquitto_pub -t can/raw -m "18EA${addr}F9#00EE00"
+          kubectl -n "$NS" exec -i "deploy/$R-mosquitto" -- \
+            mosquitto_pub -o /dev/stdin -t can/raw -m "18EA${addr}F9#00EE00" < "$MQTT_LOGIN"
           for i in $(seq 1 25); do grep -qxF "$claim" reply.log && break; sleep 1; done
           grep -qxF "$claim" reply.log || { echo "request was not answered"; cat reply.log; exit 1; }
           echo "decoded request answered: $claim"
