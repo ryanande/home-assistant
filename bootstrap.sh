@@ -45,7 +45,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST_TIMEZONE="${HOST_TIMEZONE:-America/Chicago}"
 K3S_CHANNEL="${K3S_CHANNEL:-stable}"
 # renovate: datasource=github-releases depName=k3s-io/k3s versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)\+k3s(?<build>\d+)$
-K3S_VERSION="${K3S_VERSION-v1.36.5+k3s1}"
+K3S_VERSION="${K3S_VERSION-v1.37.3+k3s1}"
 EXTEND_ROOT="${EXTEND_ROOT:-yes}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 GITOPS_REVISION="${GITOPS_REVISION:-main}"
