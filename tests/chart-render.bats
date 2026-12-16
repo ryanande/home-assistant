@@ -5,6 +5,9 @@
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   CHART="$REPO/charts/rv-home-assistant"
+  # The broker's pinned tag, read from values.yaml so a Renovate bump doesn't need a test edit.
+  MOSQ_TAG="$(awk '/^mosquitto:/{m=1} m && /^    tag:/{gsub(/"/,"",$2); print $2; exit}' "$CHART/values.yaml")"
+  [ -n "$MOSQ_TAG" ]
 }
 
 render() { helm template rv "$CHART" --namespace rv-lab "$@"; }
@@ -130,7 +133,7 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
 @test "Mosquitto's init container hashes both logins into a file only the broker can read" {
   out="$(render --show-only charts/mosquitto/templates/deployment.yaml)"
   init="$(init_of <<<"$out")"
-  [[ "$init" == *"image: \"eclipse-mosquitto:2.1.2-alpine\""* ]]
+  [[ "$init" == *"image: \"eclipse-mosquitto:${MOSQ_TAG}\""* ]]
   [[ "$init" == *"homeassistant librecoach"* ]]
   [[ "$init" == *'/run/rv-mqtt/$u-password'* ]]
   [[ "$init" == *"mosquitto_passwd -U"* ]]
@@ -153,7 +156,8 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
     out="$(render --show-only "$t")"
     init="$(init_of <<<"$out")"
     [[ "$init" == *"name: mqtt-login"* ]]
-    [[ "$init" == *'image: "eclipse-mosquitto:2.1.2-alpine"'* ]]
+    # same image as the broker: mqttClientImage must move with mosquitto.image.tag
+    [[ "$init" == *"image: \"eclipse-mosquitto:${MOSQ_TAG}\""* ]]
     [[ "$init" == *"/run/rv-mqtt/librecoach-password"* ]]
     [[ "$init" == *"@MQTT_PASS@"* ]]
     # the password goes to sed in a script file, never on a command line
