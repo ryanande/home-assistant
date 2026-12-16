@@ -16,7 +16,7 @@ spec:
   repo: https://argoproj.github.io/argo-helm
   chart: argo-cd
   # renovate: datasource=helm depName=argo-cd registryUrl=https://argoproj.github.io/argo-helm
-  version: 10.9.6          # Argo CD v3.5.3
+  version: 10.20.9          # Argo CD v3.5.3
   targetNamespace: argocd
   createNamespace: true
   valuesContent: |-
