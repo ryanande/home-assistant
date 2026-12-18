@@ -127,7 +127,7 @@ librecoach:
         memory: 64Mi
 
   # Used for the retained config-toggle publisher (needs mosquitto_pub).
-  mqttClientImage: eclipse-mosquitto:2.1.2-alpine
+  mqttClientImage: eclipse-mosquitto:2.1.4-alpine
 
 # -----------------------------------------------------------------------------
 # Home Assistant Core
@@ -187,7 +187,7 @@ mosquitto:
   image:
     repository: eclipse-mosquitto
     # Exact version; Renovate proposes updates. ("2" and "latest" float.)
-    tag: "2.1.2-alpine"
+    tag: "2.1.4-alpine"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
