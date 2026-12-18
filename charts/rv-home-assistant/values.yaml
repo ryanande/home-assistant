@@ -137,7 +137,7 @@ homeAssistant:
   image:
     repository: ghcr.io/home-assistant/home-assistant
     # Exact version; Renovate (run from notlost-meta) proposes updates and bumps Chart.yaml appVersion with it.
-    tag: "2026.10.4"
+    tag: "2026.12.2"
     pullPolicy: IfNotPresent
 
   # PVC mounted at /config (configuration.yaml, .storage, database).
