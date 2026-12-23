@@ -259,7 +259,13 @@ the bridge loses MQTT** (silently: RV-C entities stop updating).
 - **Change the deployment**: edit `charts/rv-home-assistant/` or the values in
   `gitops/argocd/apps/rv-home-assistant.yaml`, push to `main`. Argo CD syncs within ~2 minutes;
   manual changes made with `kubectl` are reverted (self-heal).
-- **Add an app**: commit a new Application manifest under `gitops/argocd/apps/`.
+- **Add an app**: commit a new Application manifest under `gitops/argocd/apps/` and list it in
+  `kustomization.yml` there (CI fails if it is missing). Keep that file a plain list (no `namePrefix`, labels
+  or patches) and give each Application a single `spec.source` with a git `repoURL`: on the RV node the root
+  app may be pointed at the local Forgejo, and that redirect (`notlost-libre`'s `lib/forgejo-argocd.sh`)
+  relies on both.
+- **Add an image, chart or download step**: add it to `notlost-libre`'s `node-backup` too, or an offline
+  rebuild will not have it.
 - **Upgrade Argo CD**: bump `version` in `gitops/argocd/argocd-install.yaml`, copy it to the node again.
   `bootstrap.sh` skips the Argo CD install when the Application CRD already exists, so it never
   overwrites an Argo CD installed by something else.
