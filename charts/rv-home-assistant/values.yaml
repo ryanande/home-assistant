@@ -94,7 +94,7 @@ librecoach:
   nodeRed:
     image:
       repository: nodered/node-red
-      tag: "5.0.7"              # same Node-RED version as the HA Node-RED add-on
+      tag: "5.0.12"              # same Node-RED version as the HA Node-RED add-on
       pullPolicy: IfNotPresent
     storageSize: 1Gi
     storageClass: ""            # empty = global.storageClass
@@ -117,7 +117,7 @@ librecoach:
   supervisorShim:
     image:
       repository: nginxinc/nginx-unprivileged
-      tag: "1.29.8-alpine"
+      tag: "1.31.7-alpine"
       pullPolicy: IfNotPresent
     resources:
       requests:
