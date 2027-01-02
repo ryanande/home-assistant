@@ -57,3 +57,10 @@ setup() {
   [[ "$output" == *"does not look like a Home Assistant token"* ]]
   if grep -q ' apply ' "$STUB_LOG"; then false; fi
 }
+
+@test "the old annotation cannot be removed: a warning, the Secret is still written" {
+  STUB_ANNOTATE_FAIL=1 HA_TOKEN="$TOKEN" run "$REPO/scripts/set-ha-token.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"last-applied"* ]]
+  if grep -qF "$TOKEN" <<<"$output"; then false; fi
+}

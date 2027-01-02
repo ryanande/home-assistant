@@ -127,3 +127,11 @@ READERS='deploy/rv-home-assistant-mosquitto deploy/rv-home-assistant-vehicle-bri
   grep -q ' apply ' "$STUB_LOG"
   if grep -q 'rollout' "$STUB_LOG"; then false; fi
 }
+
+@test "Mosquitto not deployed but the others are: they restart, nothing waits on Mosquitto, exit 0" {
+  export STUB_HA_PW=aaaa STUB_LC_PW=bbbb STUB_DEPLOYS='rv-home-assistant-vehicle-bridge rv-home-assistant-node-red'
+  run "$REPO/scripts/set-mqtt-passwords.sh" --rotate
+  [ "$status" -eq 0 ]
+  grep -qx 'kubectl -n rv-lab rollout restart deploy/rv-home-assistant-vehicle-bridge deploy/rv-home-assistant-node-red' "$STUB_LOG"
+  if grep -q 'rollout status' "$STUB_LOG"; then false; fi
+}

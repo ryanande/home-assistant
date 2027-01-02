@@ -60,3 +60,11 @@ patches() { grep ' patch svc argocd-server ' "$STUB_LOG" || true; }
   [ "$(grep -n 'rollout status statefulset/argocd-application-controller' "$STUB_LOG" | cut -d: -f1)" -lt \
     "$(grep -n ' patch svc argocd-server ' "$STUB_LOG" | cut -d: -f1)" ]
 }
+
+@test "the argocd-server Service cannot be read: a warning, bootstrap goes on" {
+  export STUB_NO_ARGOCD_SVC=1
+  run argocd_close_nodeports
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARNING"*"argocd-server"* ]]
+  [ -z "$(patches)" ]
+}

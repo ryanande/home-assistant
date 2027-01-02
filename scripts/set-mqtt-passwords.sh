@@ -65,7 +65,10 @@ for d in mosquitto vehicle-bridge node-red; do
 done
 if [[ ${#readers[@]} -gt 0 ]]; then
   kubectl -n "$NAMESPACE" rollout restart "${readers[@]}"
-  kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-mosquitto" --timeout=300s
+  # Mosquitto is an optional subchart (mosquitto.enabled); wait only if it is there.
+  if [[ " ${readers[*]} " == *" deploy/$RELEASE-mosquitto "* ]]; then
+    kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-mosquitto" --timeout=300s
+  fi
 fi
 
 cat <<EOF

@@ -341,7 +341,8 @@ install_argocd_manifest_only() {
 install_argocd() {
   log "Argo CD"
   # Another stack (or an earlier run) may already own Argo CD. Never rewrite or
-  # upgrade it; just wait until it is healthy.
+  # upgrade it; just wait until it is healthy. Its NodePorts are closed either way
+  # (argocd_close_nodeports): on this node a NodePort skips the LAN-only source ranges.
   if kubectl get crd applications.argoproj.io >/dev/null 2>&1; then
     info "Argo CD already installed (Application CRD exists); leaving it as is"
   else
@@ -365,8 +366,11 @@ install_argocd() {
 # Runs every time; a Service with none left is not patched.
 argocd_close_nodeports() {
   local lines i=0 ops='[{"op":"add","path":"/spec/allocateLoadBalancerNodePorts","value":false}' open=0 port
-  lines=$(kubectl -n argocd get svc argocd-server \
-    -o jsonpath='{range .spec.ports[*]}{.nodePort}{"\n"}{end}') || lines=""
+  if ! lines=$(kubectl -n argocd get svc argocd-server \
+    -o jsonpath='{range .spec.ports[*]}{.nodePort}{"\n"}{end}'); then
+    warn "could not read Service argocd/argocd-server to close its NodePorts; check: kubectl -n argocd get svc"
+    return 0
+  fi
   while IFS= read -r port; do
     if [[ -n $port ]]; then
       ops+=",{\"op\":\"remove\",\"path\":\"/spec/ports/$i/nodePort\"}"

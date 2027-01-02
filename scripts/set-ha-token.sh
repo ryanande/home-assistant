@@ -33,7 +33,9 @@ printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: %s\nty
   "$SECRET" "$NAMESPACE" "$token" |
   kubectl apply --server-side --force-conflicts --field-manager=set-ha-token -f - >/dev/null
 unset token
-kubectl -n "$NAMESPACE" annotate secret "$SECRET" kubectl.kubernetes.io/last-applied-configuration- >/dev/null 2>&1 || true
+kubectl -n "$NAMESPACE" annotate secret "$SECRET" kubectl.kubernetes.io/last-applied-configuration- >/dev/null ||
+  echo "WARNING: could not remove the Secret's last-applied annotation, which may hold the previous token;" \
+    "remove it by hand: kubectl -n $NAMESPACE annotate secret $SECRET kubectl.kubernetes.io/last-applied-configuration-" >&2
 
 # Environment variables are read at start, so restart both consumers.
 kubectl -n "$NAMESPACE" rollout restart "deploy/$RELEASE-node-red" "deploy/$RELEASE-vehicle-bridge"
