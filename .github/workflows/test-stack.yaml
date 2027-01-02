@@ -25,6 +25,7 @@ on:
       - "scripts/**"
       - "tests/**"
       - .github/workflows/test-stack.yaml
+      - Makefile
   pull_request:
     paths:
       - bootstrap.sh
@@ -33,6 +34,7 @@ on:
       - "scripts/**"
       - "tests/**"
       - .github/workflows/test-stack.yaml
+      - Makefile
   workflow_dispatch:
 
 permissions:
@@ -57,9 +59,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v5
-      - run: helm lint --strict charts/rv-home-assistant
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats
       - name: Install shellcheck
@@ -70,10 +71,8 @@ jobs:
           tar -xJf /tmp/shellcheck.tar.xz -C /tmp
           sudo install -m 0755 "/tmp/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
-      - name: bats tests (stubs only; no cluster)
-        run: bats tests
-      - name: shellcheck every script
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+      - name: make check (helm lint, shellcheck, bats against stubs; no cluster)
+        run: make check
 
       # gitops/argocd/apps/kustomization.yml exists so a node can patch the apps' repoURL
       # (notlost-libre's forgejo-argocd.sh); with no patch its render must equal the Application
@@ -99,7 +98,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: bootstrap.sh (fresh host)
         run: sudo EXTEND_ROOT=no GITOPS_REVISION="$REVISION" ./bootstrap.sh
