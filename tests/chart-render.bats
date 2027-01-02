@@ -244,7 +244,7 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" == *"app.kubernetes.io/component: home-assistant"* ]]
   [[ "$doc" == *"policyTypes:"*"- Ingress"* ]]
   [[ "$doc" != *"- Egress"* ]]
-  [[ "$doc" == *"port: 8123"* ]]
+  [[ "$doc" == *"port: http"* ]]
   [[ "$doc" == *"kubernetes.io/metadata.name: kube-system"* ]]
   [[ "$doc" == *"app.kubernetes.io/name: traefik"* ]]
   [[ "$doc" == *"key: svccontroller.k3s.cattle.io/svcname"* ]]
@@ -255,6 +255,14 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$doc" == *"cidr: 10.42.0.1/32"* ]]
   [[ "$doc" == *"cidr: 192.168.50.0/24"* ]]
   [[ "$doc" != *"10.42.0.0/16"* ]]
+}
+
+@test "networkpolicies: Home Assistant's policy admits the pod's port, whatever the Service port is" {
+  # A NetworkPolicy port is the pod's port (the container's "http", 8123), never the Service's.
+  doc="$(netpol_doc rv-rv-home-assistant-home-assistant-ingress "$(netpol --set homeAssistant.service.port=80)")"
+  [ -n "$doc" ]
+  [[ "$doc" == *"port: http"* ]]
+  [[ "$doc" != *"port: 80"$'\n'* ]]
 }
 
 @test "networkpolicies: the LAN subnet reaches Home Assistant, not Mosquitto" {

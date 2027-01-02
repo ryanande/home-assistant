@@ -27,6 +27,13 @@ case $args in
   *" get secret argocd-initial-admin-secret "*)
     [[ -n ${STUB_ARGOCD_PW:-} ]] || { echo "NotFound" >&2; exit 1; }
     printf '%s' "$STUB_ARGOCD_PW" | base64 ;;
+  # STUB_ARGOCD_NODEPORTS=<one line per Service port; empty line = none>: argocd-server's NodePorts until a
+  # patch of it is logged. STUB_PATCH_FAIL=1 makes patch fail.
+  *" get svc argocd-server "*"nodePort"*)
+    grep -q ' patch svc argocd-server ' "$STUB_LOG" || printf '%b' "${STUB_ARGOCD_NODEPORTS:-}" ;;
+  *" patch "*) [[ ${STUB_PATCH_FAIL:-0} == 1 ]] && { echo "forbidden" >&2; exit 1; }; : ;;
+  # STUB_NO_DEPLOY=1: no Deployments exist yet (a fresh node, before the first sync).
+  *" get deploy "*) [[ ${STUB_NO_DEPLOY:-0} == 1 ]] && { echo "NotFound" >&2; exit 1; }; : ;;
   *" apply "*" -f - "*) cat > "${STUB_APPLY:-/dev/null}" ;;   # manifest on stdin
   *) : ;;
 esac

@@ -356,6 +356,28 @@ install_argocd() {
   kubectl -n argocd rollout status deploy/argocd-server --timeout="${WAIT_TIMEOUT}s"
   kubectl -n argocd rollout status deploy/argocd-repo-server --timeout="${WAIT_TIMEOUT}s"
   kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout="${WAIT_TIMEOUT}s"
+  argocd_close_nodeports
+}
+
+# The argo-cd chart has no value for allocateLoadBalancerNodePorts, and NodePorts skip the Service's
+# loadBalancerSourceRanges. Kubernetes keeps NodePorts already allocated when allocation turns off, so
+# each is removed too, in the same patch (safe with externalTrafficPolicy: Cluster, the default).
+# Runs every time; a Service with none left is not patched.
+argocd_close_nodeports() {
+  local lines i=0 ops='[{"op":"add","path":"/spec/allocateLoadBalancerNodePorts","value":false}' open=0 port
+  lines=$(kubectl -n argocd get svc argocd-server \
+    -o jsonpath='{range .spec.ports[*]}{.nodePort}{"\n"}{end}') || lines=""
+  while IFS= read -r port; do
+    if [[ -n $port ]]; then
+      ops+=",{\"op\":\"remove\",\"path\":\"/spec/ports/$i/nodePort\"}"
+      open=1
+    fi
+    i=$((i + 1))
+  done <<<"$lines"
+  ((open)) || return 0
+  info "closing the argocd-server NodePorts (they skip loadBalancerSourceRanges)"
+  kubectl -n argocd patch svc argocd-server --type json -p "$ops]" >/dev/null ||
+    warn "could not remove the argocd-server NodePorts; run the README's one-time patch (Argo CD section)"
 }
 
 # Before the root app was renamed to rv-home-assistant-root it was called "root".

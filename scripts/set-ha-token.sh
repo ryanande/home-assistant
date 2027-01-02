@@ -22,9 +22,18 @@ if [[ -z $token ]]; then
   echo
 fi
 [[ -n $token ]] || { echo "no token given" >&2; exit 1; }
+# A long-lived token is a JWT; anything else is a paste mistake, and could break the YAML below.
+[[ $token =~ ^[A-Za-z0-9._-]+$ ]] || { echo "that does not look like a Home Assistant token; nothing changed" >&2; exit 1; }
 
-kubectl -n "$NAMESPACE" create secret generic "$SECRET" \
-  --from-literal=token="$token" --dry-run=client -o yaml | kubectl apply -f -
+# printf is a shell builtin, so the token never reaches any process's argv (ps would show it).
+# Server-side apply keeps it out of the last-applied annotation; --force-conflicts takes over the
+# field from the client-side apply this script used before, and the annotation that apply left
+# (holding the previous token) is removed.
+printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: %s\ntype: Opaque\nstringData:\n  token: "%s"\n' \
+  "$SECRET" "$NAMESPACE" "$token" |
+  kubectl apply --server-side --force-conflicts --field-manager=set-ha-token -f - >/dev/null
+unset token
+kubectl -n "$NAMESPACE" annotate secret "$SECRET" kubectl.kubernetes.io/last-applied-configuration- >/dev/null 2>&1 || true
 
 # Environment variables are read at start, so restart both consumers.
 kubectl -n "$NAMESPACE" rollout restart "deploy/$RELEASE-node-red" "deploy/$RELEASE-vehicle-bridge"
