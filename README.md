@@ -151,7 +151,7 @@ from the add-on environment instead:
 `vehicle_bridge` (CAN ↔ MQTT) and the Node-RED flows (the RV-C decoder) both come from
 `ghcr.io/backroads4me/amd64-librecoach:<librecoach.version>`, so they always match.
 
-- **Upgrade LibreCoach**: bump `librecoach.version` in `gitops/argocd/apps/rv-home-assistant.yaml`.
+- **Upgrade LibreCoach**: bump `librecoach.version` in `charts/rv-home-assistant/values.yaml` (Renovate proposes it).
   The CI test (`.github/workflows/test-stack.yaml`) runs on every change; check it before merging.
 - **Node-RED editor**: not exposed. `kubectl -n rv-lab port-forward svc/rv-home-assistant-node-red 1880`,
   then http://localhost:1880. LibreCoach replaces the flows on every start (edits are backed up to

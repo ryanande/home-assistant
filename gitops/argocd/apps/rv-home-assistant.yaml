@@ -21,18 +21,10 @@ spec:
       # Keep the same release name as the K3s HelmChart had, so every resource
       # name (and the Mosquitto Service DNS name) stays identical.
       releaseName: rv-home-assistant
-      # Host-specific overrides of charts/rv-home-assistant/values.yaml.
+      # Only what differs from charts/rv-home-assistant/values.yaml on this RV; every other setting,
+      # the LibreCoach version included, is the chart's.
       valuesObject:
-        global:
-          timezone: America/Chicago
-          storageClass: local-path
-        canBus:
-          interfaceName: can0
-        homeAssistant:
-          storageSize: 10Gi
         librecoach:
-          # renovate: datasource=docker depName=ghcr.io/backroads4me/amd64-librecoach
-          version: "1.7.5"
           options:
             victron_enabled: true
           victron:

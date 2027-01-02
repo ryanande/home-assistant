@@ -49,7 +49,6 @@ ANNOTATED=(bootstrap.sh charts/rv-home-assistant/Chart.yaml charts/rv-home-assis
 k3s-io/k3s bootstrap.sh
 ghcr.io/home-assistant/home-assistant charts/rv-home-assistant/Chart.yaml
 ghcr.io/backroads4me/amd64-librecoach charts/rv-home-assistant/values.yaml
-ghcr.io/backroads4me/amd64-librecoach gitops/argocd/apps/rv-home-assistant.yaml
 argo-cd gitops/argocd/argocd-install.yaml
 PINS
 }

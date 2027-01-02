@@ -6,7 +6,7 @@
 - **Does not own:** other services on the cluster and the wildcard certificate (`notlost-k3s-containers`); CAN (`can0`), K3s tuning and host provisioning (`notlost-libre`).
 - **Depends on / depended on by:** `notlost-libre` brings up `can0`, and its `rebuild.sh` runs `bootstrap.sh`; `notlost-k3s-containers` runs on this cluster. External: the LibreCoach image, a candleLight (`gs_usb`) CAN adapter, optionally a Victron Cerbo GX.
 - **Deploys to / runs on:** the RV node's K3s, synced by Argo CD from `main` (self-heal).
-- **Entry points:** `README.md`, `gitops/argocd/apps/rv-home-assistant.yaml` (values, `librecoach.version`), `charts/rv-home-assistant/`, `.github/workflows/test-stack.yaml`.
+- **Entry points:** `README.md`, `gitops/argocd/apps/rv-home-assistant.yaml` (this RV's overrides), `charts/rv-home-assistant/values.yaml` (every setting, `librecoach.version` included), `charts/rv-home-assistant/`, `.github/workflows/test-stack.yaml`.
 - **Hard rules:**
   - Change the deployment by pushing to `main`; Argo CD reverts manual `kubectl` edits.
   - Never set `RestartSec` or `restart-ms` on `can0`: the `gs_usb` driver rejects it and the link stays down.
