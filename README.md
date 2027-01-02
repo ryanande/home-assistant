@@ -10,7 +10,6 @@ SocketCAN adapter on `can0` (RV-C, 250 kbit/s). Deployed by Argo CD straight fro
 gitops/argocd/argocd-install.yaml      K3s HelmChart that installs Argo CD
 gitops/argocd/root-app.yaml            app-of-apps root, applied once
 gitops/argocd/apps/*.yaml              one Application per app, synced from git
-gitops/k3s-helm-release.yaml           legacy alternative (K3s Helm controller only)
 ```
 
 ## Hardware
