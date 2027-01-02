@@ -48,7 +48,8 @@ spec:
         # Answer the LAN only. (The chart has no value for allocateLoadBalancerNodePorts;
         # bootstrap.sh removes the NodePorts, see README.)
         # Second entry: the node's own localhost traffic, which K3s ServiceLB sees from the cni0
-        # address (chart value nodeLocalCidr in charts/rv-home-assistant/values.yaml).
+        # address. Both must equal lanCidr and cniAddress in charts/rv-home-assistant/values.yaml
+        # (a test in tests/chart-render.bats checks).
         # Not synced by Argo CD: after a change, copy this file to
         # /var/lib/rancher/k3s/server/manifests/argocd.yaml.
         loadBalancerSourceRanges:

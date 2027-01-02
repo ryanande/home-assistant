@@ -2,6 +2,8 @@
 # under the `mosquitto:` key.
 image:
   repository: eclipse-mosquitto
+  # The only copy of the Mosquitto version: the parent chart's MQTT client containers use it too.
+  # Exact version; Renovate proposes updates. ("2" and "latest" float.)
   tag: "2.1.4-alpine"
   pullPolicy: IfNotPresent
 service:

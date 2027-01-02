@@ -32,9 +32,9 @@ spec:
         {{- end }}
         # vehicle bridge (host network) and kubelet probes: seen as the node or cni0 address
         - ipBlock:
-            cidr: {{ $np.nodeCidr }}
+            cidr: {{ include "rvha.hostCidr" (list $ "nodeAddress") }}
         - ipBlock:
-            cidr: {{ $np.cniCidr }}
+            cidr: {{ include "rvha.hostCidr" (list $ "cniAddress") }}
       ports:
         # the subchart's container port name (its number is mosquitto.service.port)
         - protocol: TCP
@@ -86,9 +86,9 @@ spec:
         {{- end }}
         # host-network traffic and kubelet probes: seen as the node or cni0 address
         - ipBlock:
-            cidr: {{ $np.nodeCidr }}
+            cidr: {{ include "rvha.hostCidr" (list $ "nodeAddress") }}
         - ipBlock:
-            cidr: {{ $np.cniCidr }}
+            cidr: {{ include "rvha.hostCidr" (list $ "cniAddress") }}
       ports:
         - protocol: TCP
           port: http   # the container port name (8123), as the Mosquitto policy uses mqtt

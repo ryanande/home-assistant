@@ -74,7 +74,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- $secret := $ctx.Values.mosquitto.auth.secret -}}
 {{- $key := printf "%s-password" $ctx.Values.librecoach.options.mqtt_user -}}
 - name: mqtt-login
-  image: {{ $ctx.Values.librecoach.mqttClientImage | quote }}
+  image: {{ include "rvha.mosquittoImage" $ctx | quote }}
   imagePullPolicy: IfNotPresent
   command: ["/bin/sh", "-ec"]
   args:
@@ -173,3 +173,34 @@ server {
   }
 }
 {{- end -}}
+
+{{/*
+rvha.hostCidr: one host address from the values as a /32, e.g. (list $ "nodeAddress") -> 192.168.50.87/32.
+Fails the render, naming the value, when it is empty.
+*/}}
+{{- define "rvha.hostCidr" -}}
+{{- $ctx := index . 0 }}{{ $key := index . 1 -}}
+{{- printf "%s/32" (required (printf "%s is required (see the Network addresses section of values.yaml)" $key) (index $ctx.Values $key)) -}}
+{{- end }}
+
+{{/* rvha.mosquittoImage: the broker's image (the mosquitto subchart's values), for containers that need mosquitto_pub. */}}
+{{- define "rvha.mosquittoImage" -}}
+{{- if not (and .Values.mosquitto.enabled .Values.mosquitto.image) -}}
+{{- fail "librecoach.enabled needs mosquitto.enabled: LibreCoach's MQTT client containers use the mosquitto subchart's image, and its broker" -}}
+{{- end -}}
+{{- printf "%s:%s" .Values.mosquitto.image.repository .Values.mosquitto.image.tag -}}
+{{- end }}
+
+{{/*
+rvha.inlineScript: a script from files/ as a container's args text, e.g. (list $ "files/npm-install.sh").
+The file keeps its #! line and header comment so shellcheck can check it; both are dropped here, as is the
+final newline, so the pod gets only the script body. The body must not start with a comment line: it would be
+taken for header. A missing or empty file fails the render.
+*/}}
+{{- define "rvha.inlineScript" -}}
+{{- $ctx := index . 0 -}}
+{{- $file := index . 1 -}}
+{{- $raw := required (printf "rvha.inlineScript: %s is missing or empty" $file) ($ctx.Files.Get $file) -}}
+{{- $body := regexReplaceAll "^#![^\n]*\n(#[^\n]*\n)*" $raw "" -}}
+{{- $body | trimSuffix "\n" -}}
+{{- end }}

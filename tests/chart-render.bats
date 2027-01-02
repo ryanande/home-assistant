@@ -6,7 +6,7 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   CHART="$REPO/charts/rv-home-assistant"
   # The broker's pinned tag, read from values.yaml so a Renovate bump doesn't need a test edit.
-  MOSQ_TAG="$(awk '/^mosquitto:/{m=1} m && /^    tag:/{gsub(/"/,"",$2); print $2; exit}' "$CHART/values.yaml")"
+  MOSQ_TAG="$(awk '$1 == "tag:" {gsub(/"/, "", $2); print $2; exit}' "$CHART/charts/mosquitto/values.yaml")"
   [ -n "$MOSQ_TAG" ]
 }
 
@@ -156,7 +156,7 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
     out="$(render --show-only "$t")"
     init="$(init_of <<<"$out")"
     [[ "$init" == *"name: mqtt-login"* ]]
-    # same image as the broker: mqttClientImage must move with mosquitto.image.tag
+    # same image as the broker (rvha.mosquittoImage), so it moves with the subchart's tag
     [[ "$init" == *"image: \"eclipse-mosquitto:${MOSQ_TAG}\""* ]]
     [[ "$init" == *"/run/rv-mqtt/librecoach-password"* ]]
     [[ "$init" == *"@MQTT_PASS@"* ]]
@@ -290,8 +290,8 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   grep -A1 -- '- name: mqtt' <<<"$dep" | grep -q 'containerPort: 1884'
 }
 
-@test "networkpolicies: nodeCidr and cniCidr are values" {
-  out="$(netpol --set networkPolicy.nodeCidr=192.168.50.9/32 --set networkPolicy.cniCidr=10.42.1.1/32)"
+@test "networkpolicies: nodeAddress and cniAddress are values, admitted as /32" {
+  out="$(netpol --set nodeAddress=192.168.50.9 --set cniAddress=10.42.1.1)"
   [[ "$out" == *"cidr: 192.168.50.9/32"* ]]
   [[ "$out" == *"cidr: 10.42.1.1/32"* ]]
   [[ "$out" != *"192.168.50.87/32"* ]]
@@ -324,17 +324,29 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$(render --show-only templates/home-assistant.yaml)" == *"- \"192.168.50.0/24\""* ]]
 }
 
-@test "HA LoadBalancer also admits nodeLocalCidr (the node's localhost traffic via cni0)" {
+@test "HA LoadBalancer also admits cniAddress (the node's localhost traffic via cni0)" {
   out="$(render --show-only templates/home-assistant.yaml)"
   ranges="$(awk '/loadBalancerSourceRanges:/{s=1;next} s&&/^ *#/{next} s&&/^    - /{print;next} s{exit}' <<<"$out")"
   [ "$(grep -c . <<<"$ranges")" -eq 2 ]
   grep -qx '    - "192.168.50.0/24"' <<<"$ranges"
   grep -qx '    - "10.42.0.1/32"' <<<"$ranges"
-  out="$(render --set nodeLocalCidr=10.42.1.1/32 --show-only templates/home-assistant.yaml)"
+  out="$(render --set cniAddress=10.42.1.1 --show-only templates/home-assistant.yaml)"
   [[ "$out" == *"- \"10.42.1.1/32\""* ]]
-  out="$(render --set nodeLocalCidr= --show-only templates/home-assistant.yaml)"
   [[ "$out" != *"10.42.0.1/32"* ]]
-  [[ "$out" == *"- \"192.168.50.0/24\""* ]]
+}
+
+@test "render fails without nodeAddress or cniAddress, naming the value" {
+  for v in nodeAddress cniAddress; do
+    run render --set "$v="
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"$v is required"* ]]
+  done
+}
+
+@test "no value is written twice: the old address names and podCidr are gone" {
+  for old in nodeLocalCidr nodeCidr cniCidr podCidr; do
+    if grep -q "^ *$old:" "$CHART/values.yaml"; then echo "values.yaml still has $old"; false; fi
+  done
 }
 
 @test "render fails without lanCidr" {
@@ -343,8 +355,48 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$output" == *lanCidr* ]]
 }
 
-@test "argocd-install sets the server source range" {
+@test "argocd-install's server source ranges are the chart's lanCidr and cniAddress (the one copy not read from values)" {
+  # K3s applies argocd-install.yaml itself, so it cannot read the chart values; this keeps the two in step.
   f="$REPO/gitops/argocd/argocd-install.yaml"
-  awk '/^    server:/{s=1} s' "$f" | grep -A1 'loadBalancerSourceRanges:' | grep -q '192.168.50.0/24'
-  awk '/^    server:/{s=1} s' "$f" | grep -A2 'loadBalancerSourceRanges:' | grep -q '10.42.0.1/32'
+  lan="$(awk '$1 == "lanCidr:" {print $2}' "$CHART/values.yaml")"
+  cni="$(awk '$1 == "cniAddress:" {print $2}' "$CHART/values.yaml")"
+  [ -n "$lan" ] && [ -n "$cni" ]
+  ranges="$(awk '/^    server:/{s=1} s && /loadBalancerSourceRanges:/{r=1; next} r && /^ *- /{print $2; next} r {exit}' "$f")"
+  [ "$ranges" = "$(printf '%s\n%s/32' "$lan" "$cni")" ]
+}
+
+@test "one Mosquitto version: the tag is written once, and the MQTT client containers use the broker's image" {
+  [ "$(cat "$CHART/values.yaml" "$CHART/charts/mosquitto/values.yaml" | grep -cF "$MOSQ_TAG")" -eq 1 ]
+  out="$(render --set mosquitto.image.tag=9.9.9-alpine)"
+  [ "$(grep -c 'image: "*eclipse-mosquitto:' <<<"$out")" -ge 3 ]
+  if grep 'image: "*eclipse-mosquitto:' <<<"$out" | grep -v '9.9.9-alpine'; then false; fi
+}
+
+@test "scripts in files/ reach their init containers whole, without the #! line or header comments" {
+  out="$(render --show-only templates/librecoach-nodered.yaml)"
+  for f in librecoach-flows npm-install; do
+    body="$(sed '1d; /^#/d' "$CHART/files/$f.sh" | head -1)"
+    last="$(tail -1 "$CHART/files/$f.sh")"
+    [ -n "$body" ] && [ -n "$last" ]
+    [[ "$out" == *"- |"$'\n'"              $body"* ]] || { echo "$f: args do not start with: $body"; false; }
+    [[ "$out" == *"              $last"* ]] || { echo "$f: args lack its last line"; false; }
+  done
+  [[ "$out" != *'#!/bin/'* ]]
+  [[ "$out" != *'shellcheck disable'* ]]
+}
+
+@test "LibreCoach without the mosquitto subchart fails the render, saying why" {
+  run render --set mosquitto.enabled=false
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mosquitto.enabled"* ]]
+  run render --set mosquitto.enabled=false --set librecoach.enabled=false
+  [ "$status" -eq 0 ]
+}
+
+@test "a script path in files/ that does not exist fails the render" {
+  tmp="$BATS_TEST_TMPDIR/chart"; cp -r "$CHART" "$tmp"
+  sed -i 's|files/npm-install.sh|files/npm-instal.sh|' "$tmp/templates/librecoach-nodered.yaml"
+  run helm template rv "$tmp" -n rv-lab
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"files/npm-instal.sh"* ]]
 }
