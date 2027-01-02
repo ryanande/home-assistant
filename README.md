@@ -268,4 +268,4 @@ Node-RED (pods read the Secret only when they start); then enter the new `homeas
   `kubectl -n argocd delete application root --cascade=orphan` (the children keep running).
 
 `.github/workflows/release-chart.yaml` still lints every chart change and publishes chart
-releases to `https://ha.buzzuti.com` for the legacy path; Argo CD does not need them.
+releases to `https://ha.buzzuti.com`; Argo CD installs from git and does not need them.

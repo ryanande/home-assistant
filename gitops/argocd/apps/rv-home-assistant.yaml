@@ -18,8 +18,8 @@ spec:
     targetRevision: main
     path: charts/rv-home-assistant
     helm:
-      # Keep the same release name as the K3s HelmChart had, so every resource
-      # name (and the Mosquitto Service DNS name) stays identical.
+      # Every resource name, and the Mosquitto Service DNS name, comes from this
+      # release name; changing it renames them all.
       releaseName: rv-home-assistant
       # Only what differs from charts/rv-home-assistant/values.yaml on this RV; every other setting,
       # the LibreCoach version included, is the chart's.

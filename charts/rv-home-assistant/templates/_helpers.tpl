@@ -185,16 +185,22 @@ Fails the render, naming the value, when it is empty.
 
 {{/* rvha.mosquittoImage: the broker's image (the mosquitto subchart's values), for containers that need mosquitto_pub. */}}
 {{- define "rvha.mosquittoImage" -}}
+{{- if not (and .Values.mosquitto.enabled .Values.mosquitto.image) -}}
+{{- fail "librecoach.enabled needs mosquitto.enabled: LibreCoach's MQTT client containers use the mosquitto subchart's image, and its broker" -}}
+{{- end -}}
 {{- printf "%s:%s" .Values.mosquitto.image.repository .Values.mosquitto.image.tag -}}
 {{- end }}
 
 {{/*
 rvha.inlineScript: a script from files/ as a container's args text, e.g. (list $ "files/npm-install.sh").
 The file keeps its #! line and header comment so shellcheck can check it; both are dropped here, as is the
-final newline, so the pod gets only the script body.
+final newline, so the pod gets only the script body. The body must not start with a comment line: it would be
+taken for header. A missing or empty file fails the render.
 */}}
 {{- define "rvha.inlineScript" -}}
 {{- $ctx := index . 0 -}}
-{{- $body := regexReplaceAll "^#![^\n]*\n(#[^\n]*\n)*" ($ctx.Files.Get (index . 1)) "" -}}
+{{- $file := index . 1 -}}
+{{- $raw := required (printf "rvha.inlineScript: %s is missing or empty" $file) ($ctx.Files.Get $file) -}}
+{{- $body := regexReplaceAll "^#![^\n]*\n(#[^\n]*\n)*" $raw "" -}}
 {{- $body | trimSuffix "\n" -}}
 {{- end }}

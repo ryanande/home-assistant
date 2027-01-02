@@ -156,7 +156,7 @@ vols_of() { awk '/^      initContainers:/{s="i"} /^      containers:/{s="c"} /^ 
     out="$(render --show-only "$t")"
     init="$(init_of <<<"$out")"
     [[ "$init" == *"name: mqtt-login"* ]]
-    # same image as the broker: mqttClientImage must move with mosquitto.image.tag
+    # same image as the broker (rvha.mosquittoImage), so it moves with the subchart's tag
     [[ "$init" == *"image: \"eclipse-mosquitto:${MOSQ_TAG}\""* ]]
     [[ "$init" == *"/run/rv-mqtt/librecoach-password"* ]]
     [[ "$init" == *"@MQTT_PASS@"* ]]
@@ -383,4 +383,20 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   done
   [[ "$out" != *'#!/bin/'* ]]
   [[ "$out" != *'shellcheck disable'* ]]
+}
+
+@test "LibreCoach without the mosquitto subchart fails the render, saying why" {
+  run render --set mosquitto.enabled=false
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mosquitto.enabled"* ]]
+  run render --set mosquitto.enabled=false --set librecoach.enabled=false
+  [ "$status" -eq 0 ]
+}
+
+@test "a script path in files/ that does not exist fails the render" {
+  tmp="$BATS_TEST_TMPDIR/chart"; cp -r "$CHART" "$tmp"
+  sed -i 's|files/npm-install.sh|files/npm-instal.sh|' "$tmp/templates/librecoach-nodered.yaml"
+  run helm template rv "$tmp" -n rv-lab
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"files/npm-instal.sh"* ]]
 }
