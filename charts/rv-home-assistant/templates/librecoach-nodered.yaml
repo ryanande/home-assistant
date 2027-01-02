@@ -147,7 +147,7 @@ spec:
         #    configure themselves from (the add-on's run.sh does this). Logs in
         #    as librecoach through $XDG_CONFIG_HOME/mosquitto_pub.
         - name: publish-config
-          image: {{ $l.mqttClientImage | quote }}
+          image: {{ include "rvha.mosquittoImage" $ | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: XDG_CONFIG_HOME

@@ -74,7 +74,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- $secret := $ctx.Values.mosquitto.auth.secret -}}
 {{- $key := printf "%s-password" $ctx.Values.librecoach.options.mqtt_user -}}
 - name: mqtt-login
-  image: {{ $ctx.Values.librecoach.mqttClientImage | quote }}
+  image: {{ include "rvha.mosquittoImage" $ctx | quote }}
   imagePullPolicy: IfNotPresent
   command: ["/bin/sh", "-ec"]
   args:
@@ -181,4 +181,9 @@ Fails the render, naming the value, when it is empty.
 {{- define "rvha.hostCidr" -}}
 {{- $ctx := index . 0 }}{{ $key := index . 1 -}}
 {{- printf "%s/32" (required (printf "%s is required (see the Network addresses section of values.yaml)" $key) (index $ctx.Values $key)) -}}
+{{- end }}
+
+{{/* rvha.mosquittoImage: the broker's image (the mosquitto subchart's values), for containers that need mosquitto_pub. */}}
+{{- define "rvha.mosquittoImage" -}}
+{{- printf "%s:%s" .Values.mosquitto.image.repository .Values.mosquitto.image.tag -}}
 {{- end }}

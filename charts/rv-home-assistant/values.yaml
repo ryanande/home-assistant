@@ -135,9 +135,6 @@ librecoach:
       limits:
         memory: 64Mi
 
-  # Used for the retained config-toggle publisher (needs mosquitto_pub).
-  mqttClientImage: eclipse-mosquitto:2.1.4-alpine
-
 # -----------------------------------------------------------------------------
 # Home Assistant Core
 # -----------------------------------------------------------------------------
@@ -193,11 +190,8 @@ homeAssistant:
 # -----------------------------------------------------------------------------
 mosquitto:
   enabled: true
-  image:
-    repository: eclipse-mosquitto
-    # Exact version; Renovate proposes updates. ("2" and "latest" float.)
-    tag: "2.1.4-alpine"
-    pullPolicy: IfNotPresent
+  # The image (one exact version, which Renovate bumps) is set once, in charts/mosquitto/values.yaml.
+  # LibreCoach's MQTT client containers (mqtt-login, publish-config) use the same image for mosquitto_pub.
   service:
     type: ClusterIP
     port: 1883

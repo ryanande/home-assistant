@@ -6,7 +6,7 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   CHART="$REPO/charts/rv-home-assistant"
   # The broker's pinned tag, read from values.yaml so a Renovate bump doesn't need a test edit.
-  MOSQ_TAG="$(awk '/^mosquitto:/{m=1} m && /^    tag:/{gsub(/"/,"",$2); print $2; exit}' "$CHART/values.yaml")"
+  MOSQ_TAG="$(awk '$1 == "tag:" {gsub(/"/, "", $2); print $2; exit}' "$CHART/charts/mosquitto/values.yaml")"
   [ -n "$MOSQ_TAG" ]
 }
 
@@ -363,4 +363,11 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [ -n "$lan" ] && [ -n "$cni" ]
   ranges="$(awk '/^    server:/{s=1} s && /loadBalancerSourceRanges:/{r=1; next} r && /^ *- /{print $2; next} r {exit}' "$f")"
   [ "$ranges" = "$(printf '%s\n%s/32' "$lan" "$cni")" ]
+}
+
+@test "one Mosquitto version: the tag is written once, and the MQTT client containers use the broker's image" {
+  [ "$(cat "$CHART/values.yaml" "$CHART/charts/mosquitto/values.yaml" | grep -cF "$MOSQ_TAG")" -eq 1 ]
+  out="$(render --set mosquitto.image.tag=9.9.9-alpine)"
+  [ "$(grep -c 'image: "*eclipse-mosquitto:' <<<"$out")" -ge 3 ]
+  if grep 'image: "*eclipse-mosquitto:' <<<"$out" | grep -v '9.9.9-alpine'; then false; fi
 }
