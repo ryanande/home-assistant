@@ -46,3 +46,9 @@ node_url() {
 @test "README: links the guide" {
   grep -qF '(docs/using-home-assistant.md)' "$README"
 }
+
+@test "guide: warns not to remove and re-add the server (that can break phone notifications)" {
+  s="$(section 'If the app stops connecting')"
+  grep -qi "remove the server" <<<"$s"
+  grep -qi 'notifications' <<<"$s"
+}
