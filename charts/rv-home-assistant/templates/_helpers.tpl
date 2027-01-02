@@ -187,3 +187,14 @@ Fails the render, naming the value, when it is empty.
 {{- define "rvha.mosquittoImage" -}}
 {{- printf "%s:%s" .Values.mosquitto.image.repository .Values.mosquitto.image.tag -}}
 {{- end }}
+
+{{/*
+rvha.inlineScript: a script from files/ as a container's args text, e.g. (list $ "files/npm-install.sh").
+The file keeps its #! line and header comment so shellcheck can check it; both are dropped here, as is the
+final newline, so the pod gets only the script body.
+*/}}
+{{- define "rvha.inlineScript" -}}
+{{- $ctx := index . 0 -}}
+{{- $body := regexReplaceAll "^#![^\n]*\n(#[^\n]*\n)*" ($ctx.Files.Get (index . 1)) "" -}}
+{{- $body | trimSuffix "\n" -}}
+{{- end }}

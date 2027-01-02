@@ -371,3 +371,16 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [ "$(grep -c 'image: "*eclipse-mosquitto:' <<<"$out")" -ge 3 ]
   if grep 'image: "*eclipse-mosquitto:' <<<"$out" | grep -v '9.9.9-alpine'; then false; fi
 }
+
+@test "scripts in files/ reach their init containers whole, without the #! line or header comments" {
+  out="$(render --show-only templates/librecoach-nodered.yaml)"
+  for f in librecoach-flows npm-install; do
+    body="$(sed '1d; /^#/d' "$CHART/files/$f.sh" | head -1)"
+    last="$(tail -1 "$CHART/files/$f.sh")"
+    [ -n "$body" ] && [ -n "$last" ]
+    [[ "$out" == *"- |"$'\n'"              $body"* ]] || { echo "$f: args do not start with: $body"; false; }
+    [[ "$out" == *"              $last"* ]] || { echo "$f: args lack its last line"; false; }
+  done
+  [[ "$out" != *'#!/bin/'* ]]
+  [[ "$out" != *'shellcheck disable'* ]]
+}
