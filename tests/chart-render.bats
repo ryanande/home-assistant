@@ -290,8 +290,8 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   grep -A1 -- '- name: mqtt' <<<"$dep" | grep -q 'containerPort: 1884'
 }
 
-@test "networkpolicies: nodeCidr and cniCidr are values" {
-  out="$(netpol --set networkPolicy.nodeCidr=192.168.50.9/32 --set networkPolicy.cniCidr=10.42.1.1/32)"
+@test "networkpolicies: nodeAddress and cniAddress are values, admitted as /32" {
+  out="$(netpol --set nodeAddress=192.168.50.9 --set cniAddress=10.42.1.1)"
   [[ "$out" == *"cidr: 192.168.50.9/32"* ]]
   [[ "$out" == *"cidr: 10.42.1.1/32"* ]]
   [[ "$out" != *"192.168.50.87/32"* ]]
@@ -324,17 +324,29 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$(render --show-only templates/home-assistant.yaml)" == *"- \"192.168.50.0/24\""* ]]
 }
 
-@test "HA LoadBalancer also admits nodeLocalCidr (the node's localhost traffic via cni0)" {
+@test "HA LoadBalancer also admits cniAddress (the node's localhost traffic via cni0)" {
   out="$(render --show-only templates/home-assistant.yaml)"
   ranges="$(awk '/loadBalancerSourceRanges:/{s=1;next} s&&/^ *#/{next} s&&/^    - /{print;next} s{exit}' <<<"$out")"
   [ "$(grep -c . <<<"$ranges")" -eq 2 ]
   grep -qx '    - "192.168.50.0/24"' <<<"$ranges"
   grep -qx '    - "10.42.0.1/32"' <<<"$ranges"
-  out="$(render --set nodeLocalCidr=10.42.1.1/32 --show-only templates/home-assistant.yaml)"
+  out="$(render --set cniAddress=10.42.1.1 --show-only templates/home-assistant.yaml)"
   [[ "$out" == *"- \"10.42.1.1/32\""* ]]
-  out="$(render --set nodeLocalCidr= --show-only templates/home-assistant.yaml)"
   [[ "$out" != *"10.42.0.1/32"* ]]
-  [[ "$out" == *"- \"192.168.50.0/24\""* ]]
+}
+
+@test "render fails without nodeAddress or cniAddress, naming the value" {
+  for v in nodeAddress cniAddress; do
+    run render --set "$v="
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"$v is required"* ]]
+  done
+}
+
+@test "no value is written twice: the old address names and podCidr are gone" {
+  for old in nodeLocalCidr nodeCidr cniCidr podCidr; do
+    if grep -q "^ *$old:" "$CHART/values.yaml"; then echo "values.yaml still has $old"; false; fi
+  done
 }
 
 @test "render fails without lanCidr" {
@@ -343,8 +355,12 @@ netpol_doc() { echo "$2" | awk -v n="$1" 'BEGIN{RS="---\n"} $0 ~ "name: "n"\n"';
   [[ "$output" == *lanCidr* ]]
 }
 
-@test "argocd-install sets the server source range" {
+@test "argocd-install's server source ranges are the chart's lanCidr and cniAddress (the one copy not read from values)" {
+  # K3s applies argocd-install.yaml itself, so it cannot read the chart values; this keeps the two in step.
   f="$REPO/gitops/argocd/argocd-install.yaml"
-  awk '/^    server:/{s=1} s' "$f" | grep -A1 'loadBalancerSourceRanges:' | grep -q '192.168.50.0/24'
-  awk '/^    server:/{s=1} s' "$f" | grep -A2 'loadBalancerSourceRanges:' | grep -q '10.42.0.1/32'
+  lan="$(awk '$1 == "lanCidr:" {print $2}' "$CHART/values.yaml")"
+  cni="$(awk '$1 == "cniAddress:" {print $2}' "$CHART/values.yaml")"
+  [ -n "$lan" ] && [ -n "$cni" ]
+  ranges="$(awk '/^    server:/{s=1} s && /loadBalancerSourceRanges:/{r=1; next} r && /^ *- /{print $2; next} r {exit}' "$f")"
+  [ "$ranges" = "$(printf '%s\n%s/32' "$lan" "$cni")" ]
 }

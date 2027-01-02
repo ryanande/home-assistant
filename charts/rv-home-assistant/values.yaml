@@ -2,19 +2,28 @@
 # rv-home-assistant umbrella chart values
 # -----------------------------------------------------------------------------
 
-# The LAN subnet. The LoadBalancer Service answers only this range (loadBalancerSourceRanges),
-# plus nodeLocalCidr, and Home Assistant's NetworkPolicy admits it on 8123: kube-proxy sends a
-# LoadBalancer's external address (192.168.50.87:8123) straight to the pod with the client's own
-# address (observed 2026-12-09: dropped SYNs from 192.168.50.200 to the pod), not via the svclb pod.
-# If it changes, also change gitops/argocd/argocd-install.yaml (and copy it to
-# /var/lib/rancher/k3s/server/manifests/argocd.yaml) and notlost-k3s-containers' edge lanCidr.
+# -----------------------------------------------------------------------------
+# Network addresses. Each is written once here and read by every template that needs it; the README's
+# "Addresses" table lists the two copies outside this chart. Change them if the LAN or the node's address
+# changes.
+# -----------------------------------------------------------------------------
+# The LAN subnet. The LoadBalancer Service answers only this range (loadBalancerSourceRanges), plus
+# cniAddress, and Home Assistant's NetworkPolicy admits it on 8123: kube-proxy sends a LoadBalancer's
+# external address (192.168.50.87:8123) straight to the pod with the client's own address (observed
+# 2026-12-09: dropped SYNs from 192.168.50.200 to the pod), not via the svclb pod.
+# Also in gitops/argocd/argocd-install.yaml (K3s applies it, so it cannot read these values; a test
+# checks the two agree) and notlost-k3s-containers' edge lanCidr.
 lanCidr: 192.168.50.0/24
-# The node's own desktop. K3s ServiceLB (klipper-lb) enforces loadBalancerSourceRanges inside its
-# svclb pod, and traffic the node sends to itself on 127.0.0.1 (localhost:8123, and the
-# *.rv.buzzuti.com names /etc/hosts points at 127.0.0.1) is masqueraded to the cni0 address
-# 10.42.0.1 on the way in - outside lanCidr. Allowing that one address keeps localhost working.
-# Only the node itself (and pods, which reach the Service directly anyway) use it. Empty = omit.
-nodeLocalCidr: 10.42.0.1/32
+# The node's LAN address (admitted as /32). The vehicle bridge runs on the host network and connects
+# from it (observed 2026-12-09: 192.168.50.87 -> the core-mosquitto ClusterIP). If it is wrong the
+# bridge loses MQTT, silently. The household guide gives it as the last-resort address.
+nodeAddress: 192.168.50.87
+# The cni0 bridge address (admitted as /32). After the Service's DNAT, host-network traffic and kubelet
+# probes reach the pods from it (observed 2026-12-09: Mosquitto logs show 10.42.0.1 for its probes), and
+# K3s ServiceLB sees the node's own localhost traffic (localhost:8123, and the *.rv.buzzuti.com names
+# /etc/hosts points at 127.0.0.1) masqueraded to it, outside lanCidr. Both LoadBalancers admit it.
+# Never the whole pod network (10.42.0.0/16): that would admit every pod in the cluster.
+cniAddress: 10.42.0.1
 
 global:
   # IANA timezone injected as TZ into every container.
@@ -222,16 +231,4 @@ mosquitto:
 # -----------------------------------------------------------------------------
 networkPolicy:
   enabled: true
-  # Host-network traffic: the vehicle bridge runs on the host network and
-  # connects from the node's address (observed 2026-12-09: 192.168.50.87 ->
-  # the core-mosquitto ClusterIP). Set to the node's LAN address as /32.
-  # Change it if the node's address changes, or the bridge loses MQTT (silently).
-  nodeCidr: 192.168.50.87/32
-  # After the Service's DNAT, host-network traffic and kubelet probes reach the
-  # pods from the cni0 bridge address (observed 2026-12-09: Mosquitto logs show
-  # 10.42.0.1 for its probe connections). Allowed as a second ipBlock so
-  # neither the bridge nor the probes are ever blocked.
-  cniCidr: 10.42.0.1/32
-  # The pod network, for reference only. Deliberately NOT an allow: that would
-  # admit every pod in the cluster.
-  podCidr: 10.42.0.0/16
+  # Which addresses are admitted: lanCidr, nodeAddress and cniAddress at the top of this file.

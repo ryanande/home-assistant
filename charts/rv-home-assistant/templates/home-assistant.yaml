@@ -163,10 +163,8 @@ spec:
   allocateLoadBalancerNodePorts: false
   loadBalancerSourceRanges:
     - {{ required "lanCidr is required (the LAN subnet, e.g. 192.168.50.0/24)" .Values.lanCidr | quote }}
-    {{- with .Values.nodeLocalCidr }}
-    # the node's own localhost traffic arrives from cni0 (values.yaml nodeLocalCidr)
-    - {{ . | quote }}
-    {{- end }}
+    # the node's own localhost traffic arrives from cni0 (values.yaml cniAddress)
+    - {{ include "rvha.hostCidr" (list $ "cniAddress") | quote }}
   {{- end }}
   selector:
     {{- include "rvha.selectorLabels" (dict "ctx" $ "component" "home-assistant") | nindent 4 }}

@@ -101,23 +101,23 @@ NodePort. Argo CD's install file (`gitops/argocd/argocd-install.yaml`, `server.s
 is **not synced by Argo CD**: copy it again to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` to apply a
 change.
 
-Both LoadBalancers also admit `nodeLocalCidr` (`10.42.0.1/32`, the cni0 address). K3s ServiceLB
+Both LoadBalancers also admit `cniAddress` (`10.42.0.1`, the cni0 address, as `/32`). K3s ServiceLB
 enforces the source ranges inside its svclb pod, and the node's own requests to `127.0.0.1`
 (`localhost:8123`, and the `*.rv.buzzuti.com` names that the node's `/etc/hosts` points at
 `127.0.0.1`) arrive there masqueraded to `10.42.0.1`, outside the LAN. Without it the node's own
 desktop loses Home Assistant and Argo CD.
 
-The LAN subnet and the node's address live in four places; change all of them together if the LAN
-or the node's address changes:
+**Addresses.** Each is written once, at the top of `charts/rv-home-assistant/values.yaml`, and read by
+every template that needs it. Two copies live outside the chart; change them together if the LAN or
+the node's address changes:
 
-| Value | File | Applied by |
+| Value | Where | Applied by |
 |---|---|---|
-| `lanCidr` (LAN subnet) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
-| `networkPolicy.nodeCidr` (node's LAN address, `/32`) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
-| `server.service.loadBalancerSourceRanges` | `gitops/argocd/argocd-install.yaml` | copy to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` (not synced) |
+| `lanCidr` (LAN subnet), `nodeAddress` (node's LAN address), `cniAddress` (cni0) | `charts/rv-home-assistant/values.yaml` | Argo CD sync |
+| `server.service.loadBalancerSourceRanges` (`lanCidr` and `cniAddress/32`; a test checks they match) | `gitops/argocd/argocd-install.yaml` | copy to `/var/lib/rancher/k3s/server/manifests/argocd.yaml` (not synced) |
 | edge `lanCidr` | notlost-k3s-containers `charts/edge/values.yaml` | Argo CD sync |
 
-If `networkPolicy.nodeCidr` is wrong, the vehicle bridge (host network) silently loses MQTT.
+If `nodeAddress` is wrong, the vehicle bridge (host network) silently loses MQTT.
 
 The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, and Kubernetes does not release
 NodePorts that are already allocated when it turns false: the `nodePort` fields must be removed.
@@ -243,7 +243,7 @@ open Mosquitto's port, and only Traefik, ServiceLB, the LibreCoach pods, the nod
 subnet (`lanCidr`, `192.168.50.0/24`) may open Home Assistant's. The LAN subnet is needed for
 `http://notlost.lan:8123`: kube-proxy hands the LoadBalancer address to the pod with the client's own
 address, not through the ServiceLB pod. The vehicle bridge runs on the host network and is admitted by the node's LAN
-address, `networkPolicy.nodeCidr` (`192.168.50.87/32`): **change it if the node's address changes, or
+address, `nodeAddress` (`192.168.50.87`): **change it if the node's address changes, or
 the bridge loses MQTT** (silently: RV-C entities stop updating).
 
 **Change the passwords**: `scripts/set-mqtt-passwords.sh --rotate`. It restarts Mosquitto, the vehicle bridge and

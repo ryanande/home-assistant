@@ -173,3 +173,12 @@ server {
   }
 }
 {{- end -}}
+
+{{/*
+rvha.hostCidr: one host address from the values as a /32, e.g. (list $ "nodeAddress") -> 192.168.50.87/32.
+Fails the render, naming the value, when it is empty.
+*/}}
+{{- define "rvha.hostCidr" -}}
+{{- $ctx := index . 0 }}{{ $key := index . 1 -}}
+{{- printf "%s/32" (required (printf "%s is required (see the Network addresses section of values.yaml)" $key) (index $ctx.Values $key)) -}}
+{{- end }}

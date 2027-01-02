@@ -14,9 +14,7 @@ section() {
 
 # node_url: the node's own address, from the chart values
 node_url() {
-  local cidr
-  cidr="$(awk '$1 == "nodeCidr:" {print $2}' "$VALUES")"
-  printf 'http://%s:8123' "${cidr%/*}"
+  printf 'http://%s:8123' "$(awk '$1 == "nodeAddress:" {print $2}' "$VALUES")"
 }
 
 @test "guide: the sections other docs link to exist" {
