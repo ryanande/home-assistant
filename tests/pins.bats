@@ -40,11 +40,16 @@ ANNOTATED=(bootstrap.sh charts/rv-home-assistant/Chart.yaml charts/rv-home-assis
   done
 }
 
-@test "pins: the five custom pins are annotated (LibreCoach x2, Argo CD chart, K3s, HA appVersion)" {
-  n=0
-  for f in "${ANNOTATED[@]}"; do
-    c=$(grep -c '# renovate: datasource=' "${ROOT}/${f}" || true)
-    n=$((n + c))
-  done
-  [ "$n" -eq 5 ]
+@test "pins: each custom pin carries its renovate annotation" {
+  # depName, then the file that pins it. Adding another annotated pin needs no change here.
+  while read -r dep file; do
+    grep -qE "depName=${dep//./\\.}([[:space:]]|$)" "${ROOT}/${file}" ||
+      { echo "no renovate annotation for ${dep} in ${file}"; false; }
+  done <<'PINS'
+k3s-io/k3s bootstrap.sh
+ghcr.io/home-assistant/home-assistant charts/rv-home-assistant/Chart.yaml
+ghcr.io/backroads4me/amd64-librecoach charts/rv-home-assistant/values.yaml
+ghcr.io/backroads4me/amd64-librecoach gitops/argocd/apps/rv-home-assistant.yaml
+argo-cd gitops/argocd/argocd-install.yaml
+PINS
 }
