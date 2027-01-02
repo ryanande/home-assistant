@@ -121,19 +121,15 @@ If `networkPolicy.nodeCidr` is wrong, the vehicle bridge (host network) silently
 
 The argo-cd chart has no value for `allocateLoadBalancerNodePorts`, and Kubernetes does not release
 NodePorts that are already allocated when it turns false: the `nodePort` fields must be removed.
-One time, after the sync (on a rerun, "The request is invalid" or "does not exist" means already released;
-each patch sets `allocateLoadBalancerNodePorts: false` itself, because while it is still `true` Kubernetes keeps
-the NodePort and answers "patched (no change)";
-these are safe only with `externalTrafficPolicy: Cluster`, the default):
+`bootstrap.sh` does this for `argocd-server` on every run (`argocd_close_nodeports`; it patches only a Service
+that still has one, and warns if the patch fails). Home Assistant's chart renders
+`allocateLoadBalancerNodePorts: false` itself; a Service created before it did keeps its NodePort until patched
+once by hand (safe only with `externalTrafficPolicy: Cluster`, the default):
 
 ```bash
-kubectl -n argocd patch svc argocd-server --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"},{"op":"remove","path":"/spec/ports/1/nodePort"}]'
-kubectl -n rv-lab patch svc rv-home-assistant-home-assistant --type json -p '[{"op":"replace","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"}]'
+kubectl -n rv-lab patch svc rv-home-assistant-home-assistant --type json -p '[{"op":"add","path":"/spec/allocateLoadBalancerNodePorts","value":false},{"op":"remove","path":"/spec/ports/0/nodePort"}]'
 kubectl get svc -A -o wide   # no 3xxxx NodePort left on either
 ```
-
-(Home Assistant's chart renders `allocateLoadBalancerNodePorts: false` itself; the live Service is
-`rv-home-assistant-home-assistant` in `rv-lab`; confirm with `kubectl -n rv-lab get svc` before patching.)
 
 Tests (stubs only, nothing is installed): `bats tests && shellcheck bootstrap.sh`.
 
@@ -250,9 +246,8 @@ address, not through the ServiceLB pod. The vehicle bridge runs on the host netw
 address, `networkPolicy.nodeCidr` (`192.168.50.87/32`): **change it if the node's address changes, or
 the bridge loses MQTT** (silently: RV-C entities stop updating).
 
-**Change the passwords**: `scripts/set-mqtt-passwords.sh --rotate`, then
-`kubectl -n rv-lab rollout restart deploy/rv-home-assistant-mosquitto deploy/rv-home-assistant-vehicle-bridge deploy/rv-home-assistant-node-red`
-(pods read the Secret only when they start), then enter the new `homeassistant` password in Home Assistant.
+**Change the passwords**: `scripts/set-mqtt-passwords.sh --rotate`. It restarts Mosquitto, the vehicle bridge and
+Node-RED (pods read the Secret only when they start); then enter the new `homeassistant` password in Home Assistant.
 
 ## Day-to-day
 

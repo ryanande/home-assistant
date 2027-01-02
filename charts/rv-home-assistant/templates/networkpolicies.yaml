@@ -91,6 +91,6 @@ spec:
             cidr: {{ $np.cniCidr }}
       ports:
         - protocol: TCP
-          port: {{ .Values.homeAssistant.service.port }}
+          port: http   # the container port name (8123), as the Mosquitto policy uses mqtt
 {{- end }}
 {{- end }}

@@ -99,3 +99,39 @@ HEX48='[0-9a-f]{48}'
   run "$REPO/scripts/set-mqtt-passwords.sh" --bogus
   [ "$status" -eq 2 ]
 }
+
+# Mosquitto reads the passwords at start; the vehicle bridge and Node-RED read their logins at start.
+READERS='deploy/rv-home-assistant-mosquitto deploy/rv-home-assistant-vehicle-bridge deploy/rv-home-assistant-node-red'
+
+@test "--rotate restarts everything that reads the passwords, after writing them" {
+  export STUB_HA_PW=aaaa STUB_LC_PW=bbbb
+  run "$REPO/scripts/set-mqtt-passwords.sh" --rotate
+  [ "$status" -eq 0 ]
+  grep -qx "kubectl -n rv-lab rollout restart $READERS" "$STUB_LOG"
+  grep -q '^kubectl -n rv-lab rollout status deploy/rv-home-assistant-mosquitto ' "$STUB_LOG"
+  [ "$(grep -n ' apply ' "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n 'rollout restart' "$STUB_LOG" | cut -d: -f1)" ]
+  [[ "$output" != *"Sync rv-home-assistant in Argo CD"* ]]
+}
+
+@test "no change: nothing restarts" {
+  export STUB_HA_PW=aaaa STUB_LC_PW=bbbb
+  run "$REPO/scripts/set-mqtt-passwords.sh"
+  [ "$status" -eq 0 ]
+  if grep -q 'rollout' "$STUB_LOG"; then false; fi
+}
+
+@test "fresh node (no Deployments yet): the Secret is written and nothing restarts" {
+  export STUB_HA_PW= STUB_LC_PW= STUB_NO_DEPLOY=1
+  run "$REPO/scripts/set-mqtt-passwords.sh"
+  [ "$status" -eq 0 ]
+  grep -q ' apply ' "$STUB_LOG"
+  if grep -q 'rollout' "$STUB_LOG"; then false; fi
+}
+
+@test "Mosquitto not deployed but the others are: they restart, nothing waits on Mosquitto, exit 0" {
+  export STUB_HA_PW=aaaa STUB_LC_PW=bbbb STUB_DEPLOYS='rv-home-assistant-vehicle-bridge rv-home-assistant-node-red'
+  run "$REPO/scripts/set-mqtt-passwords.sh" --rotate
+  [ "$status" -eq 0 ]
+  grep -qx 'kubectl -n rv-lab rollout restart deploy/rv-home-assistant-vehicle-bridge deploy/rv-home-assistant-node-red' "$STUB_LOG"
+  if grep -q 'rollout status' "$STUB_LOG"; then false; fi
+}

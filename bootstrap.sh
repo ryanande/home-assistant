@@ -341,7 +341,8 @@ install_argocd_manifest_only() {
 install_argocd() {
   log "Argo CD"
   # Another stack (or an earlier run) may already own Argo CD. Never rewrite or
-  # upgrade it; just wait until it is healthy.
+  # upgrade it; just wait until it is healthy. Its NodePorts are closed either way
+  # (argocd_close_nodeports): on this node a NodePort skips the LAN-only source ranges.
   if kubectl get crd applications.argoproj.io >/dev/null 2>&1; then
     info "Argo CD already installed (Application CRD exists); leaving it as is"
   else
@@ -356,6 +357,31 @@ install_argocd() {
   kubectl -n argocd rollout status deploy/argocd-server --timeout="${WAIT_TIMEOUT}s"
   kubectl -n argocd rollout status deploy/argocd-repo-server --timeout="${WAIT_TIMEOUT}s"
   kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout="${WAIT_TIMEOUT}s"
+  argocd_close_nodeports
+}
+
+# The argo-cd chart has no value for allocateLoadBalancerNodePorts, and NodePorts skip the Service's
+# loadBalancerSourceRanges. Kubernetes keeps NodePorts already allocated when allocation turns off, so
+# each is removed too, in the same patch (safe with externalTrafficPolicy: Cluster, the default).
+# Runs every time; a Service with none left is not patched.
+argocd_close_nodeports() {
+  local lines i=0 ops='[{"op":"add","path":"/spec/allocateLoadBalancerNodePorts","value":false}' open=0 port
+  if ! lines=$(kubectl -n argocd get svc argocd-server \
+    -o jsonpath='{range .spec.ports[*]}{.nodePort}{"\n"}{end}'); then
+    warn "could not read Service argocd/argocd-server to close its NodePorts; check: kubectl -n argocd get svc"
+    return 0
+  fi
+  while IFS= read -r port; do
+    if [[ -n $port ]]; then
+      ops+=",{\"op\":\"remove\",\"path\":\"/spec/ports/$i/nodePort\"}"
+      open=1
+    fi
+    i=$((i + 1))
+  done <<<"$lines"
+  ((open)) || return 0
+  info "closing the argocd-server NodePorts (they skip loadBalancerSourceRanges)"
+  kubectl -n argocd patch svc argocd-server --type json -p "$ops]" >/dev/null ||
+    warn "could not remove the argocd-server NodePorts; run the README's one-time patch (Argo CD section)"
 }
 
 # Before the root app was renamed to rv-home-assistant-root it was called "root".

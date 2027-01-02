@@ -46,7 +46,7 @@ spec:
         servicePortHttp: 8080
         servicePortHttps: 8443
         # Answer the LAN only. (The chart has no value for allocateLoadBalancerNodePorts;
-        # the NodePorts are closed by a one-time patch, see README.)
+        # bootstrap.sh removes the NodePorts, see README.)
         # Second entry: the node's own localhost traffic, which K3s ServiceLB sees from the cni0
         # address (chart value nodeLocalCidr in charts/rv-home-assistant/values.yaml).
         # Not synced by Argo CD: after a change, copy this file to
